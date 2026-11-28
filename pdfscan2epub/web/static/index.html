@@ -121,10 +121,11 @@
       <div class="field">
         <label>版面引擎</label>
         <select id="layout_engine">
-          <option value="mineru" selected>MinerU（默认，图注随图/多栏准确）</option>
+          <option value="auto" selected>自动（已配 OXR 则 OXR 优先，失败回退 MinerU）</option>
+          <option value="oxr">OXR API（准确但慢；需配置服务地址）</option>
+          <option value="mineru">MinerU（本地、快、离线）</option>
           <option value="hybrid">Hybrid（MinerU + VLM 补漏）</option>
           <option value="vlm">VLM（全本视觉模型，最慢）</option>
-          <option value="oxr">OXR API（需联网 / 自建服务）</option>
           <option value="paddlex">PaddleX（旧版，已弃用）</option>
         </select>
       </div>

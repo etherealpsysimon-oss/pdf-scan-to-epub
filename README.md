@@ -10,10 +10,12 @@
 
 > **版面解析 → 块级重建 → EPUB 组装** 三段式。
 
-扫描页先由 [MinerU](https://github.com/opendatalab/MinerU) 还原成"带类型的版面块"
+扫描页先由 [MinerU](https://github.com/opendatalab/MinerU)（本地、快）或
+OXR HTTP API（配置后优先：慢但版面更准）还原成"带类型的版面块"
 （标题 / 段落 / 图片 / 图注 / 表格 / 脚注 / 引用），再由本地管线做章节归组、跨页段落合并、
 图注绑定、首行缩进判段和中文排版，最后用 EbookLib 组装成符合规范的 EPUB3。
-默认流程完全**离线**（MinerU 在本机跑），OCR/版面结果按书缓存，重复导出秒回。
+未显式指定引擎时按"**已配置 OXR 则 OXR 优先、失败回退 MinerU；否则本地 MinerU**"自适应。
+OCR/版面结果按书缓存，重复导出秒回。
 
 > 适合：中文/英文教材、学术书、扫描书 → 想在 Kindle / Apple Books / KOReader 上读。
 >
@@ -42,8 +44,9 @@
 
 - **先重建版面，再组装 EPUB**：还原段落、标题层级、阅读顺序与图注归属，而不是逐行硬拼。
   目录是 **NCX + EPUB3 nav 两级**（部分/章 → 节），节条目带锚点，能真正跳到正文小节。
-- **一个流程，多种解析后端**：默认本地 MinerU（免费、可缓存、约 4GB 内存可跑），
-  也可切 `oxr`（HTTP API）、`hybrid`（MinerU + 定向 VLM）、`vlm`（全本视觉模型）。
+- **一个流程，多种解析后端**：未显式指定时自适应 —— 配置了 OXR 地址就 **OXR 优先**
+  （慢但版面更准，失败自动回退 MinerU）；没配置就是本地 **MinerU**（快、离线、可缓存、约 4GB 内存可跑）。
+  也可显式切 `hybrid`（MinerU + 定向 VLM）、`vlm`（全本视觉模型）。
   失败有明确回退策略，不会把一本书变成一堆半成品。
 - **图注随图**：图片来源块自带 caption；MinerU 路径另有"图注丢失回填"（整页 OCR 找回
   被吞掉/错配的说明性图注），根治"图 7.2 / 7.3 的图注跑到别的页"。
@@ -59,17 +62,17 @@
 
 ```
 PDF ──► ① 版面-内容解析 ──► ② 块级重建 ──► ③ EPUB 组装
-          MinerU（默认）        章节归组           EbookLib
-          OXR API / VLM        跨页合并           规范 XHTML
-          扫描版判定            图注绑定           NCX + nav 两级目录
-          封面/元数据           中文排版          封面 / 图片 / 表格 / 引用
+          OXR（配了优先）       章节归组           EbookLib
+          MinerU（本地/回退）   跨页合并           规范 XHTML
+          VLM / Hybrid          图注绑定           NCX + nav 两级目录
+          扫描版判定            中文排版          封面 / 图片 / 表格 / 引用
 ```
 
 | 阶段 | 做什么 |
 |---|---|
 | 元数据 / 封面 | 渲染 PDF 前几页 + OCR 抽取 ISBN / 出版社 / 日期 / 副标题；第 1 页转封面 JPEG |
 | 扫描版判定 | 逐页统计文本层字符数，判断走"扫描版解析"还是"文字版提取" |
-| 版面解析 | MinerU（默认）输出带 bbox 的标题/段落/图片/表格/图注，或 OXR / VLM 后端 |
+| 版面解析 | OXR（配置后优先，准确但慢）或 MinerU（本地快/离线）输出带 bbox 的标题/段落/图片/表格/图注；也可显式 `hybrid` / `vlm` |
 | 块级重建 | 章节归组（优先按 OCR 目录页的逻辑页码归章）、页眉页脚/页码剔除、跨页段落合并、图注随图 |
 | LLM 精修（可选） | 分块送 DeepSeek 修正 OCR 错字与断行，失败自动回退未精修结果 |
 | EPUB 组装 | 书名页、封面、CSS、按章 XHTML、两级目录、图片、表格、引用、参考文献 |
@@ -77,7 +80,8 @@ PDF ──► ① 版面-内容解析 ──► ② 块级重建 ──► ③ E
 ## 环境要求
 
 - **Python 3.10 – 3.12**（3.13+ 未验证）
-- **MinerU**（扫描版默认解析后端）：单独安装即可，不需要装进本项目的 venv
+- **MinerU**（扫描版本地引擎 / OXR 失败时的回退引擎）：单独安装即可，不需要装进本项目的 venv；
+  如果只打算用 OXR 后端，可以不装
 - Windows / Linux / macOS 均可；Windows 上有针对 MAX_PATH 的临时路径护栏
 
 ## 安装
@@ -97,7 +101,7 @@ pip install -e ".[ocr,web,llm]"
 
 最小安装（只用文字版 PDF / 只用 OXR 或 VLM 后端）: `pip install -e .`
 
-### 2) 安装 MinerU（扫描版必需）
+### 2) 安装 MinerU（本地引擎 / OXR 失败回退）
 
 推荐装到**独立 venv**（体积大、依赖多，和本项目隔离最稳）：
 
@@ -113,23 +117,41 @@ export MINERU_VENV=/opt/mineru-venv            # Linux/macOS
 
 首次运行 MinerU 会自动下载版面/OCR 模型（需要联网，约 1–2 GB）。装完可用
 `mineru --help` 自检。MinerU 由第三方维护，请遵循其自身许可证与模型条款。
+只用 OXR 后端时可以不装 MinerU（但 OXR 失败将没有本地回退）。
 
-### 3) 配置（可选）
+### 3) 可选：配置 OXR（主路线，准确但慢）
+
+```bash
+# .env 或环境变量；必须显式配置，工具不会内置任何第三方端点
+OXR_API_BASE=http://your-oxr-host:8000/api/v1
+OXR_API_KEY=dummy
+```
+
+配置后**无需再传 `--layout-engine oxr`**：未显式指定引擎时会自动 OXR 优先，
+失败默认回退 MinerU（`--no-oxr-fallback` 可关闭）。注意：整本 PDF 会上传到该服务，
+请确认服务可信、数据合规。
+
+### 4) 配置（可选）
 
 ```bash
 cp .env.example .env
 ```
 
 - `--llm` 精修 / 视觉 OCR / VLM 引擎需要 `DEEPSEEK_API_KEY`
-- `--layout-engine oxr` 需要显式配置 `OXR_API_BASE`（会把整本 PDF 上传到你指定的服务）
+- 配置 `OXR_API_BASE` 后默认走 OXR 主路线（准确但慢，失败回退 MinerU；见上一步）
 - 缓存默认目录：Windows `%LOCALAPPDATA%\pdfscan2epub\cache`，其它平台
   `~/.cache/pdfscan2epub`；可用 `PDF2EPUB_CACHE_DIR` 覆盖
 
 ## 快速开始
 
 ```bash
-# 扫描书 → EPUB（默认 MinerU，离线）
+# 扫描书 → EPUB：未指定引擎时自适应
+#   已配置 OXR_API_BASE → OXR 优先（准确但慢），失败回退 MinerU
+#   未配置              → 本地 MinerU（快/离线）
 pdf2epub 扫描书.pdf -o 扫描书.epub
+
+# 强制本地 MinerU（快，适合先粗转/试跑）
+pdf2epub 扫描书.pdf -o 扫描书.epub --layout-engine mineru
 
 # 文字版 PDF（自动识别，走书签/标题拆章 + 文本重排）
 pdf2epub 文字书.pdf -o 文字书.epub
@@ -139,9 +161,6 @@ pdf2epub 扫描书.pdf -o 试转.epub --max-pages 20
 
 # 开启 LLM 精修（DeepSeek，整本约 20–40 分钟，有缓存）
 pdf2epub 扫描书.pdf -o 扫描书.epub --llm
-
-# 可选 OXR API 后端（需先配置 OXR_API_BASE）
-pdf2epub 扫描书.pdf -o 扫描书.epub --layout-engine oxr
 
 # 由已拆章的缓存 JSON / 整本 OCR 文本重新导出（秒级）
 pdf2epub --from-chapters-json <缓存目录>/ocr/书名.chapters.json -o 书名.epub
@@ -173,10 +192,13 @@ ok = convert_pdf_to_epub(
 
 ### 版面-内容解析（`--layout-engine`）
 
+未显式指定（`auto`/不传）时：**已配置 OXR 地址 → `oxr` 优先（准确但慢，失败回退 `mineru`）；
+否则本地 `mineru`（快、离线、可缓存）**。也可用 `PDF2EPUB_LAYOUT_ENGINE` 设置默认值。
+
 | 取值 | 依赖 | 适用场景 | 失败行为 |
 |---|---|---|---|
-| `mineru`（默认） | 独立 MinerU（`MINERU_VENV` / PATH） | 常规中文/英文书、多栏教材；免费可缓存 | 扫描版无结果则明确失败（不产出半成品） |
-| `oxr` | OXR HTTP API（需显式 `OXR_API_BASE`） | 对比第三方解析质量；本地无 GPU | 默认回退 MinerU（`oxr_fallback=false` 可关闭） |
+| `oxr`（配置后优先） | OXR HTTP API（需显式 `OXR_API_BASE` / `--oxr-api-base`） | 版面准确度优先、复杂教材；本地无 GPU | 默认回退 MinerU（`oxr_fallback=false` 可关闭） |
+| `mineru`（本地默认） | 独立 MinerU（`MINERU_VENV` / PATH） | 常规中文/英文书、多栏教材；快、免费、可缓存 | 扫描版无结果则明确失败（不产出半成品） |
 | `hybrid` | MinerU + DeepSeek 视觉（按页） | 质量/成本折中：常规页走 MinerU，低完整页送 VLM | 无 Key 时整本按 MinerU 走 |
 | `vlm` | MinerU 裁图 + 逐页 DeepSeek 视觉 | 复杂版面（首字下沉、多段图注、漫画格） | 页面过短回退该页 MinerU 文本 |
 | `rules` / `paddlex` | 已弃用 | 兼容旧参数 | 按 `mineru` 处理 |
@@ -189,7 +211,7 @@ ok = convert_pdf_to_epub(
 | `deepseek` | `DEEPSEEK_API_KEY` | 视觉 LLM 逐页结构化重建（零安装、零 GPU，慢） |
 | `hunyuan` | 自建 vLLM/SGLang 或本地权重 | 视觉 LLM 通道（`--hunyuan-mode api/local`） |
 
-> 扫描版正文的**默认**识别是 MinerU，不是 OCR 引擎；OCR 通道用于辅助与兜底。
+> 扫描版正文识别由版面引擎（OXR / MinerU）完成，OCR 通道用于辅助与兜底。
 
 ## 常用选项
 
@@ -197,7 +219,7 @@ ok = convert_pdf_to_epub(
 |---|---|---|
 | `-o, --output` | 与输入同名 `.epub` | 输出路径 |
 | `--book` / `--author` | 自动识别 | 书名 / 作者 |
-| `--layout-engine` | `mineru` | 版面解析后端（见上表） |
+| `--layout-engine` | `auto`（自适应） | 版面解析后端：`auto` / `oxr` / `mineru` / `hybrid` / `vlm`（见上表） |
 | `--ocr-engine` | `rapidocr` | 扫描版兜底 OCR 通道 |
 | `--llm` | 关闭 | DeepSeek 精修 OCR 错字/断行/标题层级 |
 | `--force-ocr` | 关闭 | 文字版 PDF 也强制走扫描版路径 |
@@ -241,7 +263,8 @@ ok = convert_pdf_to_epub(
 
 ## 已知限制
 
-- **扫描版强依赖 MinerU**：没装 MinerU 时扫描版会明确失败（可显式改用 `oxr` / `vlm` 后端）。
+- **扫描版依赖版面引擎**：若配置了 OXR 则 OXR 优先、失败回退 MinerU；未配置 OXR 则只用本地
+  MinerU（没装 MinerU 时扫描版会明确失败，可显式改用 `oxr` / `vlm` 后端）。
 - `--max-pages` 对 MinerU 路径通过换算成 `page_start/page_end` 生效；OXR 是整本提交后过滤。
 - 视觉 OCR 通道（`deepseek`/`hunyuan`）只在 MinerU **无结果**时启用，不是优先通道。
 - OXR 后端限制：无可靠标题层级（启发式推断）、无跨页合并、表格 HTML→管道表、
@@ -303,8 +326,14 @@ pytest
 
 本项目以 **AGPL-3.0-or-later** 发布，详见 [LICENSE](LICENSE)。
 
-为什么是 AGPL：核心依赖 PyMuPDF 与 EbookLib 均为 AGPL-3.0，分发本项目（及其修改版）需遵循
-AGPL。若你需要闭源/商业使用，请自行替换这些依赖（例如以 pypdfium2 替代 PyMuPDF）并遵守
-各依赖的许可证。第三方依赖清单与许可证见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+为什么是 AGPL：核心依赖 **EbookLib**（EPUB 组装）与 **PyMuPDF**（文字版 PDF 路径/扫描判定）
+均为 AGPL-3.0，分发本项目（及其修改版）需遵循 AGPL。需要注意：**即使去掉 PyMuPDF，
+只要还在用 EbookLib，许可证仍必须是 AGPL**；若目标是 MIT/Apache 等宽松协议，需要同时替换
+这两个依赖（例如用 pypdfium2 替代 PyMuPDF、用自研打包器替代 EbookLib）。
+第三方依赖清单与许可证见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+
+> 补充：扫描版主链路（OXR / MinerU / 封面 / 逐页渲染）使用 pypdfium2；PyMuPDF 目前只用于
+> 文字版 PDF 的文本层/书签拆章与"扫描版判定"，缺它时会自动降级到 pdfplumber（文字版质量下降，
+> 扫描版主链路不受影响）。
 
 MinerU 以独立进程调用、由用户自行安装，不属于本项目分发内容，请遵循其自身许可证。

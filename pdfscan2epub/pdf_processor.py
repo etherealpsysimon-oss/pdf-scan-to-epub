@@ -957,6 +957,36 @@ def generate_epub(book_name: str, chapters: list, out_path: str, options: dict =
         return False
 
 
+_ENGINE_ALIASES = {"rules": "mineru", "paddlex": "mineru"}
+_KNOWN_LAYOUT_ENGINES = ("mineru", "oxr", "hybrid", "vlm")
+
+
+def _select_layout_engine(options: dict) -> str:
+    """决定版面-内容解析引擎（未显式指定时的自适应策略）。
+
+    优先级：
+      1. ``options["layout_engine"]``（用户显式指定；``rules``/``paddlex`` 已弃用，按 mineru）；
+      2. 环境变量 ``PDF2EPUB_LAYOUT_ENGINE``；
+      3. 自适应：已配置 OXR（``options["oxr_api_base"]`` 或 ``OXR_API_BASE``）→ ``oxr``
+         （准确但慢，失败默认回退 MinerU）；否则本地 ``mineru``（快、离线、可缓存）。
+
+    说明：扫描版以 OXR 为主、MinerU 为备时，无需再手动传 ``--layout-engine oxr``，
+    只要配置好 OXR 地址即可。
+    """
+    raw = str(options.get("layout_engine")
+              or os.environ.get("PDF2EPUB_LAYOUT_ENGINE") or "").strip().lower()
+    if raw in _ENGINE_ALIASES:
+        print(f"  [PDF] layout_engine={raw} 已弃用，按 mineru 处理")
+        return _ENGINE_ALIASES[raw]
+    if raw in _KNOWN_LAYOUT_ENGINES:
+        return raw
+    if raw:
+        print(f"  [PDF] 未知 layout_engine={raw!r}，按自适应策略选择")
+    oxr_configured = bool(str(options.get("oxr_api_base")
+                             or os.environ.get("OXR_API_BASE") or "").strip())
+    return "oxr" if oxr_configured else "mineru"
+
+
 def _detect_scan_ratio(file_path: str) -> tuple:
     """判定 PDF 是否扫描版：扫描页占比 + 文字层总量。返回 (scan_ratio, text_chars)。"""
     try:
@@ -1481,16 +1511,14 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
     use_ocr = force_ocr or (scan_ratio > 0.5 and text_chars < 50000)
 
     blocks_list = []
-    # MinerU 版面-内容提取：换掉 PP-DocLayoutV3 + 坐标重排整条链路。
-    # 优点：图注随图（image_block.image_caption 绑在同一块）、不并整页图、
-    #       多栏阅读顺序正确；且可切云 GPU/云电脑（mineru_backend/api_url 配置）。
-    # 版面-内容提取引擎：
-    #   mineru  (默认)  = 纯 MinerU（常规书，快/免费/可缓存）
-    #   hybrid          = MinerU 全本 + 每页完整性质量门 + 不完整页单独 VLM 重做（成本/质量最优）
-    #   vlm             = 全本 VLM 混合（DeepSeek-VL 结构 + MinerU 裁图，质量最高但慢/贵）
-    #   oxr             = 可选 OXR API 后端（SoMark OXR 异步 HTTP API；显式选择才启用，
-    #                     默认路径与行为不受影响；失败默认回退 MinerU，可用 oxr_fallback=False 关闭）
-    _engine = options.get("layout_engine") or "mineru"
+    # 版面-内容提取引擎（未显式指定时由 _select_layout_engine 自适应）：
+    #   oxr     = OXR API 后端（配置了 OXR_API_BASE / oxr_api_base 时的默认：准确但慢，
+    #             失败默认回退 MinerU，可用 oxr_fallback=False 关闭）
+    #   mineru  = 本地 MinerU（未配置 OXR 时的默认：快/免费/可缓存）
+    #   hybrid  = MinerU 全本 + 每页完整性质量门 + 不完整页单独 VLM 重做（成本/质量最优）
+    #   vlm     = 全本 VLM 混合（DeepSeek-VL 结构 + MinerU 裁图，质量最高但慢/贵）
+    _engine = _select_layout_engine(options)
+    print(f"  [PDF] 版面解析引擎：{_engine}")
     if _engine == "hybrid":
         print("  [PDF] 使用级联引擎（MinerU + 完整性质量门 + 定向 VLM）...")
         try:
@@ -1512,10 +1540,10 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
         if blocks_list:
             print(f"  [PDF] VLM 重建拆出 {len(blocks_list)} 个章节")
     elif _engine == "oxr":
-        # 可选 API 后端：默认不启用（默认仍走 MinerU）。显式 layout_engine="oxr" 时才调用，
+        # OXR API 后端（配置了 OXR 地址时的主路线：准确但慢）。
         # 通过 SoMark OXR 异步 HTTP API 解析后复用同一套章节归组/EPUB 组装。
-        # 失败处理：清晰日志 + 默认回退默认 MinerU 引擎（oxr_fallback=False 可改为快速失败）。
-        print("  [PDF] 使用 OXR API 解析后端（layout_engine=oxr，可选；默认仍 MinerU）...")
+        # 失败处理：清晰日志 + 默认回退 MinerU 引擎（oxr_fallback=False 可改为快速失败）。
+        print("  [PDF] 使用 OXR API 解析后端（主路线；失败默认回退 MinerU）...")
         try:
             from .oxr_ocr import oxr_to_blocks
             blocks_list = oxr_to_blocks(file_path, options, progress_callback=_emit)
@@ -1525,7 +1553,7 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
         if blocks_list:
             print(f"  [PDF] OXR 重建拆出 {len(blocks_list)} 个章节")
         elif options.get("oxr_fallback", True):
-            print("  [PDF] OXR 无结果 → 回退默认 MinerU 引擎"
+            print("  [PDF] OXR 无结果 → 回退 MinerU 引擎（备选）"
                   "（可用 oxr_fallback=False 关闭回退）...")
             try:
                 from .mineru_engine import mineru_to_blocks

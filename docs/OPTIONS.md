@@ -7,7 +7,7 @@
 
 | key | 类型 | 默认 | 含义 |
 |---|---|---|---|
-| `layout_engine` | str | `"mineru"` | 版面-内容解析引擎：`mineru` / `hybrid` / `vlm` / `oxr`（`rules`/`paddlex` 按 mineru 处理） |
+| `layout_engine` | str | `auto` | 版面-内容解析引擎：`mineru` / `hybrid` / `vlm` / `oxr`（`rules`/`paddlex` 按 mineru 处理）。未指定/`auto` 时自适应：配置了 OXR 地址 → `oxr` 优先（失败回退 `mineru`），否则 `mineru` |
 | `ocr_engine` | str | `""` | 扫描版视觉 OCR 通道：`""` / `rapidocr` / `hunyuan` / `deepseek`（编排 pop） |
 | `force_ocr` | bool | `False` | 强制走扫描版路径（编排 pop） |
 | `include_refs` | bool | `True` | 是否追加「参考文献」章（部分页转换时自动跳过；编排 pop） |
@@ -64,7 +64,7 @@
 
 | key | 环境变量 | 默认 | 含义 |
 |---|---|---|---|
-| `oxr_api_base` | `OXR_API_BASE` | **必填** | OXR API 地址（如自建 `http://127.0.0.1:8000/api/v1`） |
+| `oxr_api_base` | `OXR_API_BASE` | **必填（配置后默认走 OXR 主路线）** | OXR API 地址（如自建 `http://127.0.0.1:8000/api/v1`） |
 | `oxr_api_key` | `OXR_API_KEY` | `dummy` | API Key（无鉴权服务可填 dummy） |
 | `oxr_timeout` | `OXR_TIMEOUT` | `1800` | 任务总等待秒数 |
 | `oxr_poll_interval` | `OXR_POLL_INTERVAL` | `3` | 轮询间隔（秒） |
@@ -105,6 +105,7 @@
 | 环境变量 | 默认 | 含义 |
 |---|---|---|
 | `PDF2EPUB_CACHE_DIR` | 平台默认 | 缓存根目录 |
+| `PDF2EPUB_LAYOUT_ENGINE` | 空（自适应） | 默认版面引擎：`mineru` / `oxr` / `hybrid` / `vlm` |
 | `GROBID_URL` | `http://localhost:8070/api/processFulltextDocument` | 可选参考文献增强 |
 | `PDF2EPUB_MAX_UPLOAD_MB` | `2048` | Web UI 上传上限 |
 | `PDF2EPUB_WEB_CONCURRENCY` | `1` | Web UI 并发转换数 |

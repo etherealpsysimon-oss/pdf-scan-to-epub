@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.0.1] - 2026-11-28
+
+### Changed
+
+- **默认引擎改为自适应**：未显式指定 `layout_engine` 时，若配置了 OXR 地址
+  （`options["oxr_api_base"]` 或 `OXR_API_BASE`）则 **OXR 优先**（准确但慢，失败自动回退
+  MinerU），否则本地 MinerU（快、离线）。新增 `PDF2EPUB_LAYOUT_ENGINE` 环境变量可固定默认引擎。
+  对应地，CLI 新增 `--layout-engine auto`，Web UI 下拉新增「自动」并调整为默认。
+- 文档同步更新引擎矩阵、安装步骤、FAQ 与架构说明：明确 OXR 主路线 / MinerU 本地与回退的关系。
+- 许可证说明补充：EbookLib 是 AGPL 硬约束，去掉 PyMuPDF 不能单独放宽协议；
+  并说明 PyMuPDF 在扫描版主链路中不参与（仅用于文字版 PDF 与扫描判定）。
+
+### Added
+
+- 测试：版面引擎自适应选择策略（`tests/test_pdf_processor.py`）。
+
 ## [1.0.0] - 2026-11-28
 
 首个开源版本，从私有项目中的 PDF→EPUB 工具链抽取、清理并打包：

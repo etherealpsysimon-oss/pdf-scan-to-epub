@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pdf-scan-to-epub"
-version = "1.0.0"
+version = "1.0.1"
 description = "扫描版/文字版 PDF → 高质量 EPUB：MinerU 版面解析 + 章节重建 + 规范 EPUB 组装"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -7,8 +7,14 @@
 （Linux/macOS）里。也可以直接用 `python -m pdfscan2epub`。
 
 **Q：必须装 MinerU 吗？**
-扫描版默认需要（它是版面解析后端）。文字版 PDF 不需要；也可以显式改用
-`--layout-engine oxr` 或 `vlm`（需要对应服务 / Key）。
+扫描版默认用本地 MinerU（它是 OXR 未配置时的引擎、以及 OXR 失败时的回退），所以通常需要装。
+文字版 PDF 不需要；如果配置了 OXR 后端（`OXR_API_BASE`），扫描版可以只走 OXR，
+但 OXR 失败时没有本地回退。也可以显式用 `--layout-engine vlm`（需要 DeepSeek Key）。
+
+**Q：默认到底用哪个引擎？**
+未传 `--layout-engine` 时自适应：**配置了 `OXR_API_BASE` → OXR 优先（准确但慢，失败回退 MinerU）；
+没配置 → 本地 MinerU（快、离线）**。可用 `PDF2EPUB_LAYOUT_ENGINE` 固定默认值，或
+`--layout-engine mineru` / `--layout-engine oxr` 显式指定。详见 [ENGINES.md](ENGINES.md)。
 
 **Q：MinerU 装在哪里？**
 推荐独立 venv，然后 `MINERU_VENV=...` 指过去；或把 `mineru` 加进 PATH。

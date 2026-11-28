@@ -66,8 +66,9 @@ def create_app() -> Flask:
 
     def _options_from_form(form) -> dict:
         options: dict = {}
-        layout = (form.get("layout_engine") or "mineru").strip()
-        if layout:
+        layout = (form.get("layout_engine") or "auto").strip().lower()
+        # auto = 自适应：已配置 OXR 地址则 OXR 优先（失败回退 MinerU），否则 MinerU
+        if layout and layout != "auto":
             options["layout_engine"] = layout
         ocr_engine = (form.get("ocr_engine") or "").strip()
         if ocr_engine and ocr_engine != "auto":

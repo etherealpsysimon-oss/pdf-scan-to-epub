@@ -21,20 +21,22 @@ from . import __version__
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="pdf2epub",
-        description="扫描版/文字版 PDF → 高质量 EPUB（自动识别，MinerU 版面解析）",
+        description="扫描版/文字版 PDF → 高质量 EPUB（自动识别；默认 OXR 优先、MinerU 回退，可显式指定引擎）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用示例:
-  pdf2epub book.pdf -o book.epub
-  pdf2epub book.pdf -o book.epub --llm --layout-engine mineru
+  pdf2epub book.pdf -o book.epub                       # 自动：已配 OXR 则 OXR 优先，否则 MinerU
   pdf2epub book.pdf -o book.epub --layout-engine oxr --oxr-api-base URL
+  pdf2epub book.pdf -o book.epub --layout-engine mineru   # 强制本地 MinerU（快）
+  pdf2epub book.pdf -o book.epub --llm
   pdf2epub book.pdf -o book.epub --max-pages 10
   pdf2epub --from-chapters-json <缓存目录>/ocr/book.chapters.json -o book.epub
 
 环境变量（也可写在 .env 中）:
-  PDF2EPUB_CACHE_DIR   缓存根目录（默认见 pdfscan2epub.paths）
-  MINERU_VENV          安装了 MinerU 的 venv 路径（或把 mineru 放进 PATH）
-  DEEPSEEK_API_KEY     --llm / --ocr-engine deepseek 所需
-  OXR_API_BASE / OXR_API_KEY   --layout-engine oxr 所需
+  PDF2EPUB_CACHE_DIR       缓存根目录（默认见 pdfscan2epub.paths）
+  PDF2EPUB_LAYOUT_ENGINE   默认版面引擎（mineru/oxr/hybrid/vlm；不设则自适应）
+  MINERU_VENV              安装了 MinerU 的 venv 路径（或把 mineru 放进 PATH）
+  DEEPSEEK_API_KEY         --llm / --ocr-engine deepseek 所需
+  OXR_API_BASE / OXR_API_KEY   配置后默认走 OXR 主路线（准确但慢；失败回退 MinerU）
 """,
     )
 
@@ -47,10 +49,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     g = p.add_argument_group("转换引擎")
     g.add_argument("--layout-engine",
-                   choices=["mineru", "oxr", "hybrid", "vlm", "paddlex", "rules"],
+                   choices=["auto", "mineru", "oxr", "hybrid", "vlm", "paddlex", "rules"],
                    default="",
-                   help="版面-内容解析引擎（默认 mineru）: "
-                        "mineru=本地 MinerU（推荐）; oxr=SoMark OXR HTTP API（可选）; "
+                   help="版面-内容解析引擎。默认（auto/不传）：已配置 OXR 地址则 OXR 优先"
+                        "（准确但慢，失败自动回退 MinerU），否则本地 MinerU（快/离线）。"
+                        "mineru=本地 MinerU; oxr=SoMark OXR HTTP API; "
                         "hybrid=MinerU+定向 VLM; vlm=全本视觉模型; paddlex/rules=已弃用，按 mineru 处理")
     g.add_argument("--ocr-engine", choices=["", "rapidocr", "hunyuan", "deepseek"],
                    default="",
@@ -58,7 +61,7 @@ def _build_parser() -> argparse.ArgumentParser:
     g.add_argument("--llm", action="store_true", help="启用 DeepSeek 精修（慢，有缓存，可重复导出）")
     g.add_argument("--force-ocr", action="store_true", help="强制走 OCR/扫描版路径")
 
-    g2 = p.add_argument_group("MinerU（默认引擎）")
+    g2 = p.add_argument_group("MinerU（本地引擎 / OXR 失败回退）")
     g2.add_argument("--mineru-venv", default="",
                     help="安装 MinerU 的 venv 目录（等价于环境变量 MINERU_VENV；"
                          "也可把 mineru 可执行文件放进 PATH）")
@@ -74,8 +77,9 @@ def _build_parser() -> argparse.ArgumentParser:
     g2.add_argument("--mineru-formula", action="store_true", help="解析公式（更慢）")
     g2.add_argument("--mineru-table", action="store_true", help="解析表格（更慢）")
 
-    g3 = p.add_argument_group("OXR（可选 API 后端）")
-    g3.add_argument("--oxr-api-base", default="", help="OXR API base（默认读 OXR_API_BASE）")
+    g3 = p.add_argument_group("OXR（API 后端：配置后默认优先）")
+    g3.add_argument("--oxr-api-base", default="",
+                    help="OXR API base（默认读 OXR_API_BASE；配置后自动 OXR 优先）")
     g3.add_argument("--oxr-api-key", default="", help="OXR API key（默认读 OXR_API_KEY）")
     g3.add_argument("--oxr-timeout", type=float, default=0,
                     help="OXR 任务等待超时秒数（默认 1800）")
@@ -143,7 +147,8 @@ def _build_options(args: argparse.Namespace) -> dict:
     layout = args.layout_engine
     if layout in ("rules", "paddlex"):
         print(f"  [警告] --layout-engine {layout} 已弃用，按 mineru 处理")
-    elif layout:
+        opts["layout_engine"] = "mineru"
+    elif layout and layout != "auto":
         opts["layout_engine"] = layout
 
     if args.ocr_engine:

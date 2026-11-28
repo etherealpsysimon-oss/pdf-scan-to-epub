@@ -1,9 +1,16 @@
 # 引擎安装与配置
 
 本工具本身只做"编排 + 重建 + 组装"；版面解析和 OCR 由可替换的后端完成。
+
+未显式指定 `layout_engine` 时的**自适应默认**：
+
+- 配置了 `OXR_API_BASE`（或 `--oxr-api-base`）→ **OXR 优先**（准确但慢，失败自动回退 MinerU）；
+- 未配置 OXR → **本地 MinerU**（快、离线、可缓存）；
+- 也可用 `PDF2EPUB_LAYOUT_ENGINE=mineru|oxr|hybrid|vlm` 固定默认值，或 CLI `--layout-engine` 显式指定。
+
 本文说明每个后端的安装、配置与常见问题。
 
-## 1. MinerU（默认，推荐）
+## 1. MinerU（本地引擎 / OXR 失败回退）
 
 MinerU 是开源版面解析工具，负责把 PDF 页还原成带类型的块（标题/段落/图片/图注/表格）。
 
@@ -45,7 +52,7 @@ Linux/macOS 把 `Scripts` 换成 `bin`。
 - **显存/内存不足**：用 `pipeline` 后端、`--mineru-device cpu`，或只处理部分页（`--max-pages`）。
 - **模型下载失败**：MinerU 支持 HuggingFace/ModelScope 源；按其文档配置镜像后重试。
 
-## 2. OXR HTTP API（可选后端）
+## 2. OXR HTTP API（配置后优先的主路线）
 
 `--layout-engine oxr` 会把整本 PDF 上传到指定的 OXR 服务，异步解析后取回块结果。
 
@@ -56,6 +63,8 @@ pdf2epub book.pdf -o book.epub --layout-engine oxr
 ```
 
 - **数据合规**：整本 PDF 会离开本机，请确认目标服务可信、可接收该内容。
+- 配置 `OXR_API_BASE` 后，默认（未显式指定引擎时）会走 OXR 主路线；也可用
+  `--layout-engine oxr` 强制指定，或 `PDF2EPUB_LAYOUT_ENGINE=oxr` 设默认值。
 - 失败默认回退 MinerU；`--no-oxr-fallback` 可改为快速失败。
 - 页范围是"整本提交后过滤"，大书等待时间较长（`OXR_TIMEOUT` 默认 1800s）。
 - 缓存：`<缓存>/ocr/<书名>.oxr/`（result.json + imgs/）。
