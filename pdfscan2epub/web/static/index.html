@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF → EPUB 转换器</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --ok: #16a34a;
+    --err: #dc2626;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .container { width: 100%; max-width: 560px; }
+  h1 {
+    font-size: 1.5rem;
+    text-align: center;
+    margin-bottom: 20px;
+    color: var(--text);
+  }
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06);
+    padding: 28px;
+  }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    background: #fafbfc;
+  }
+  .dropzone.dragover { border-color: var(--primary); background: #eff6ff; }
+  .dropzone .icon { font-size: 2.4rem; }
+  .dropzone .hint { margin-top: 8px; color: var(--muted); font-size: .92rem; }
+  .dropzone .fname { margin-top: 6px; font-weight: 600; color: var(--primary); word-break: break-all; }
+  .row { margin-top: 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .field { flex: 1; min-width: 150px; }
+  .field label { display: block; font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select {
+    width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: .95rem; background: #fff; color: var(--text);
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--primary); }
+  .btn {
+    display: inline-block; width: 100%; margin-top: 18px; padding: 12px;
+    background: var(--primary); color: #fff; border: none; border-radius: 8px;
+    font-size: 1rem; font-weight: 600; cursor: pointer; transition: background .15s;
+  }
+  .btn:hover { background: var(--primary-hover); }
+  .btn:disabled { background: #9ca3af; cursor: not-allowed; }
+  .progress-wrap { margin-top: 20px; display: none; }
+  .progress-wrap.active { display: block; }
+  .stage-row { display: flex; justify-content: space-between; font-size: .9rem; margin-bottom: 8px; }
+  .stage { color: var(--text); font-weight: 500; }
+  .pct { color: var(--primary); font-weight: 700; }
+  .stage-steps { display: flex; gap: 4px; margin-top: 14px; }
+  .stage-steps .step {
+    flex: 1; height: 4px; border-radius: 2px; background: var(--border);
+    transition: background .3s;
+  }
+  .stage-steps .step.done { background: var(--primary); }
+  .stage-steps .step.active { background: var(--primary); opacity: .5; }
+  .msg { margin-top: 10px; font-size: .85rem; color: var(--muted); word-break: break-all; }
+  .eta { margin-top: 6px; font-size: .9rem; color: #92400e; font-weight: 600; min-height: 1.2em; }
+  .result { margin-top: 18px; display: none; }
+  .result.active { display: block; }
+  .download {
+    display: inline-block; width: 100%; padding: 12px; text-align: center;
+    background: var(--ok); color: #fff; text-decoration: none; border-radius: 8px;
+    font-weight: 600;
+  }
+  .error-msg { color: var(--err); margin-top: 12px; font-size: .88rem; display: none; }
+  .error-msg.active { display: block; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📚 PDF → EPUB 转换器</h1>
+  <div class="card">
+    <!-- 上传区 -->
+    <div class="dropzone" id="dropzone">
+      <div class="icon">📄</div>
+      <div class="hint">点击选择或拖拽 PDF 文件到这里</div>
+      <div class="fname" id="fname"></div>
+    </div>
+    <input type="file" id="file" accept=".pdf" hidden>
+
+    <!-- 选项 -->
+    <div class="row">
+      <div class="field">
+        <label>书名（可选，默认取文件名）</label>
+        <input type="text" id="book_name" placeholder="自动">
+      </div>
+      <div class="field">
+        <label>作者（可选）</label>
+        <input type="text" id="author" placeholder="自动">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>版面引擎</label>
+        <select id="layout_engine">
+          <option value="mineru" selected>MinerU（默认，图注随图/多栏准确）</option>
+          <option value="hybrid">Hybrid（MinerU + VLM 补漏）</option>
+          <option value="vlm">VLM（全本视觉模型，最慢）</option>
+          <option value="oxr">OXR API（需联网 / 自建服务）</option>
+          <option value="paddlex">PaddleX（旧版，已弃用）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>OCR 引擎（扫描页兜底）</label>
+        <select id="ocr_engine">
+          <option value="auto" selected>自动（rapidocr）</option>
+          <option value="rapidocr">RapidOCR（本地）</option>
+          <option value="deepseek">DeepSeek 视觉 API</option>
+          <option value="hunyuan">HunyuanOCR（自建/本地）</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>LLM 精修</label>
+        <select id="llm">
+          <option value="0" selected>关闭（快）</option>
+          <option value="1">开启（慢，文本更精）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>页数限制（0=全书，只转前 N 页可快速试转）</label>
+        <input type="number" id="max_pages" value="0" min="0" placeholder="0">
+      </div>
+    </div>
+    <details style="margin-top:12px">
+      <summary style="cursor:pointer;color:var(--muted);font-size:.85rem">OXR API 配置（仅版面引擎选 OXR 时需要）</summary>
+      <div class="row">
+        <div class="field">
+          <label>API Base</label>
+          <input type="text" id="oxr_api_base" placeholder="留空读 OXR_API_BASE">
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <input type="password" id="oxr_api_key" placeholder="留空读 OXR_API_KEY">
+        </div>
+      </div>
+    </details>
+
+    <button class="btn" id="start" disabled>开始转换</button>
+
+    <!-- 进度 -->
+    <div class="progress-wrap" id="progress">
+      <div class="stage-row">
+        <span class="stage" id="stage">准备中…</span>
+        <span class="pct" id="pct">0%</span>
+      </div>
+      <div class="stage-steps" id="steps">
+        <div class="step"></div><div class="step"></div><div class="step"></div>
+        <div class="step"></div><div class="step"></div><div class="step"></div>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div class="eta" id="eta"></div>
+    </div>
+
+    <div class="error-msg" id="error"></div>
+
+    <!-- 结果 -->
+    <div class="result" id="result">
+      <a class="download" id="download" href="#">⬇ 下载 EPUB</a>
+    </div>
+  </div>
+</div>
+
+<script>
+const STAGES = ["meta", "cover", "ocr", "layout", "reflow", "image", "build"];
+const STAGE_NAMES = {
+  meta: "提取元数据", cover: "提取封面", ocr: "识别文字",
+  layout: "版面解析", reflow: "内容重建", image: "处理插图", build: "构建 EPUB",
+};
+let file = null, taskId = null, timer = null;
+
+const dz = document.getElementById("dropzone");
+const fi = document.getElementById("file");
+const fname = document.getElementById("fname");
+const startBtn = document.getElementById("start");
+
+dz.addEventListener("click", () => fi.click());
+fi.addEventListener("change", () => { if (fi.files.length) setFile(fi.files[0]); });
+dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", e => {
+  e.preventDefault(); dz.classList.remove("dragover");
+  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+});
+
+function setFile(f) {
+  if (!f.name.toLowerCase().endsWith(".pdf")) { alert("请选择 PDF 文件"); return; }
+  file = f;
+  fname.textContent = f.name;
+  startBtn.disabled = false;
+  if (!document.getElementById("book_name").value) {
+    document.getElementById("book_name").placeholder = f.name.replace(/\.pdf$/i, "");
+  }
+}
+
+startBtn.addEventListener("click", start);
+
+// 带超时的 fetch（大文件上传/转换期间服务可能短暂无响应）
+function fetchWithTimeout(url, opts = {}, ms = 60000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(t));
+}
+
+let pollFailures = 0;
+
+async function start() {
+  if (!file) return;
+  startBtn.disabled = true;
+  startBtn.textContent = "上传中…";
+  resetUI();
+  document.getElementById("progress").classList.add("active");
+  document.getElementById("stage").textContent = "上传文件…";
+  document.getElementById("msg").textContent = file.name;
+
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("book_name", document.getElementById("book_name").value);
+  fd.append("author", document.getElementById("author").value);
+  fd.append("layout_engine", document.getElementById("layout_engine").value);
+  fd.append("ocr_engine", document.getElementById("ocr_engine").value);
+  fd.append("llm", document.getElementById("llm").value);
+  fd.append("max_pages", document.getElementById("max_pages").value || "0");
+  fd.append("oxr_api_base", document.getElementById("oxr_api_base").value);
+  fd.append("oxr_api_key", document.getElementById("oxr_api_key").value);
+
+  try {
+    // 大文件上传给 10 分钟超时
+    const r = await fetchWithTimeout("/api/upload", { method: "POST", body: fd }, 600000);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || "上传失败");
+    taskId = data.task_id;
+    pollFailures = 0;
+    poll();
+  } catch (e) {
+    showError("上传失败：" + (e.name === "AbortError" ? "请求超时" : e.message));
+    resetStart();
+  }
+}
+
+function poll() {
+  timer = setTimeout(async () => {
+    try {
+      const r = await fetchWithTimeout("/api/progress/" + taskId, {}, 20000);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "查询失败");
+      pollFailures = 0;
+      render(d);
+      if (d.status === "running" || d.status === "queued") {
+        poll();
+      } else if (d.status === "done") {
+        finish(d);
+      } else {
+        showError(d.error || "转换失败");
+        resetStart();
+      }
+    } catch (e) {
+      pollFailures++;
+      if (pollFailures < 5) {
+        document.getElementById("msg").textContent = "连接中断，自动重试 (" + pollFailures + "/5)…";
+        poll();
+      } else {
+        showError("无法连接服务：" + e.message + "（可刷新页面重试，任务仍在后台运行）");
+        resetStart();
+      }
+    }
+  }, 1000);
+}
+
+function formatDuration(sec) {
+  if (sec < 60) return Math.round(sec) + " 秒";
+  if (sec < 3600) return Math.round(sec / 60) + " 分钟";
+  return (sec / 3600).toFixed(1) + " 小时";
+}
+
+function render(d) {
+  const stage = document.getElementById("stage");
+  const pct = document.getElementById("pct");
+  const msg = document.getElementById("msg");
+  const eta = document.getElementById("eta");
+  stage.textContent = STAGE_NAMES[d.stage] || d.stage || "处理中…";
+  pct.textContent = (d.percent || 0).toFixed(0) + "%";
+  msg.textContent = d.message || "";
+  // 预计剩余时间（按已用时间与全局进度线性外推）
+  if (d.percent > 1 && d.percent < 100 && d.start_time) {
+    const elapsed = Date.now() / 1000 - d.start_time;
+    const remaining = elapsed / (d.percent / 100) * ((100 - d.percent) / 100);
+    eta.textContent = "⏳ 预计剩余 " + formatDuration(remaining);
+  } else {
+    eta.textContent = "";
+  }
+  // 阶段步骤高亮（6 节灰条：已过的置蓝，当前半透明）
+  const steps = document.querySelectorAll("#steps .step");
+  const si = STAGES.indexOf(d.stage);
+  steps.forEach((s, i) => {
+    s.classList.toggle("done", i < si);
+    s.classList.toggle("active", i === si);
+  });
+}
+
+function finish(d) {
+  document.getElementById("stage").textContent = "✅ 转换完成";
+  document.getElementById("pct").textContent = "100%";
+  document.querySelectorAll("#steps .step").forEach(s => s.classList.add("done"));
+  const res = document.getElementById("result");
+  res.classList.add("active");
+  document.getElementById("download").href = "/api/download/" + d.task_id;
+  resetStart();
+}
+
+function showError(msg) {
+  const e = document.getElementById("error");
+  e.textContent = msg;
+  e.classList.add("active");
+}
+
+function resetUI() {
+  document.getElementById("error").classList.remove("active");
+  document.getElementById("result").classList.remove("active");
+}
+
+function resetStart() {
+  startBtn.disabled = false;
+  startBtn.textContent = "开始转换";
+}
+</script>
+</body>
+</html>

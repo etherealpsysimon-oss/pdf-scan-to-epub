@@ -1,0 +1,310 @@
+# pdf-scan-to-epub
+
+[![CI](https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/actions/workflows/ci.yml/badge.svg)](https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](pyproject.toml)
+
+把**扫描版 / 文字版 PDF** 重建成有章节、有图注、有表格、有目录的**规范 EPUB**。
+
+不是"OCR 出文字再用 `<br/>` 拼一个 HTML"，而是：
+
+> **版面解析 → 块级重建 → EPUB 组装** 三段式。
+
+扫描页先由 [MinerU](https://github.com/opendatalab/MinerU) 还原成"带类型的版面块"
+（标题 / 段落 / 图片 / 图注 / 表格 / 脚注 / 引用），再由本地管线做章节归组、跨页段落合并、
+图注绑定、首行缩进判段和中文排版，最后用 EbookLib 组装成符合规范的 EPUB3。
+默认流程完全**离线**（MinerU 在本机跑），OCR/版面结果按书缓存，重复导出秒回。
+
+> 适合：中文/英文教材、学术书、扫描书 → 想在 Kindle / Apple Books / KOReader 上读。
+>
+> **版权提示**：请只转换你有权处理的文档；本工具不提供、不附带任何书籍内容。
+
+---
+
+## 目录
+
+- [核心特性](#核心特性)
+- [工作原理](#工作原理)
+- [环境要求](#环境要求)
+- [安装](#安装)
+- [快速开始](#快速开始)
+- [引擎矩阵](#引擎矩阵)
+- [常用选项](#常用选项)
+- [输出的 EPUB 长什么样](#输出的-epub-长什么样)
+- [缓存与性能](#缓存与性能)
+- [已知限制](#已知限制)
+- [常见问题](#常见问题)
+- [项目结构](#项目结构)
+- [开发与测试](#开发与测试)
+- [许可证](#许可证)
+
+## 核心特性
+
+- **先重建版面，再组装 EPUB**：还原段落、标题层级、阅读顺序与图注归属，而不是逐行硬拼。
+  目录是 **NCX + EPUB3 nav 两级**（部分/章 → 节），节条目带锚点，能真正跳到正文小节。
+- **一个流程，多种解析后端**：默认本地 MinerU（免费、可缓存、约 4GB 内存可跑），
+  也可切 `oxr`（HTTP API）、`hybrid`（MinerU + 定向 VLM）、`vlm`（全本视觉模型）。
+  失败有明确回退策略，不会把一本书变成一堆半成品。
+- **图注随图**：图片来源块自带 caption；MinerU 路径另有"图注丢失回填"（整页 OCR 找回
+  被吞掉/错配的说明性图注），根治"图 7.2 / 7.3 的图注跑到别的页"。
+- **中文排版调过的手感**：衬线字体栈、行高 1.85、两端对齐、首行缩进 2em、章首分页、
+  同一行内 CJK 与西文之间的空格规整、英文 OCR 粘连断词（HelloWorld → Hello World）。
+- **大章不会卡死阅读器**：单章超过 ~22000 字符自动拆成多个 XHTML 文件。
+- **缓存优先、可重复导出**：OCR/版面/LLM 精修全部按书缓存，改元数据或重排不重跑。
+- **可选 LLM 精修**：`--llm` 走 DeepSeek，只修 OCR 错字 / 断行 / 标题层级，
+  **不改写、不删减、不翻译**正文，并带幻觉过滤与章节级缓存。
+- **两种用法**：命令行 + 本地 Web UI（上传 → 进度条 → 下载）+ Python API。
+
+## 工作原理
+
+```
+PDF ──► ① 版面-内容解析 ──► ② 块级重建 ──► ③ EPUB 组装
+          MinerU（默认）        章节归组           EbookLib
+          OXR API / VLM        跨页合并           规范 XHTML
+          扫描版判定            图注绑定           NCX + nav 两级目录
+          封面/元数据           中文排版          封面 / 图片 / 表格 / 引用
+```
+
+| 阶段 | 做什么 |
+|---|---|
+| 元数据 / 封面 | 渲染 PDF 前几页 + OCR 抽取 ISBN / 出版社 / 日期 / 副标题；第 1 页转封面 JPEG |
+| 扫描版判定 | 逐页统计文本层字符数，判断走"扫描版解析"还是"文字版提取" |
+| 版面解析 | MinerU（默认）输出带 bbox 的标题/段落/图片/表格/图注，或 OXR / VLM 后端 |
+| 块级重建 | 章节归组（优先按 OCR 目录页的逻辑页码归章）、页眉页脚/页码剔除、跨页段落合并、图注随图 |
+| LLM 精修（可选） | 分块送 DeepSeek 修正 OCR 错字与断行，失败自动回退未精修结果 |
+| EPUB 组装 | 书名页、封面、CSS、按章 XHTML、两级目录、图片、表格、引用、参考文献 |
+
+## 环境要求
+
+- **Python 3.10 – 3.12**（3.13+ 未验证）
+- **MinerU**（扫描版默认解析后端）：单独安装即可，不需要装进本项目的 venv
+- Windows / Linux / macOS 均可；Windows 上有针对 MAX_PATH 的临时路径护栏
+
+## 安装
+
+### 1) 安装本工具
+
+```bash
+git clone https://github.com/etherealpsysimon-oss/pdf-scan-to-epub.git
+cd pdf-scan-to-epub
+
+python -m venv .venv
+# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
+
+# 基础 + 本地 OCR（推荐）+ Web UI + LLM 通道
+pip install -e ".[ocr,web,llm]"
+```
+
+最小安装（只用文字版 PDF / 只用 OXR 或 VLM 后端）: `pip install -e .`
+
+### 2) 安装 MinerU（扫描版必需）
+
+推荐装到**独立 venv**（体积大、依赖多，和本项目隔离最稳）：
+
+```bash
+python -m venv D:/tools/mineru-venv
+D:/tools/mineru-venv/Scripts/pip install -U "mineru[core]"
+
+# 告诉本工具 MinerU 在哪（二选一）：
+set MINERU_VENV=D:/tools/mineru-venv          # Windows
+export MINERU_VENV=/opt/mineru-venv            # Linux/macOS
+# 或者把 mineru 可执行文件直接加进 PATH
+```
+
+首次运行 MinerU 会自动下载版面/OCR 模型（需要联网，约 1–2 GB）。装完可用
+`mineru --help` 自检。MinerU 由第三方维护，请遵循其自身许可证与模型条款。
+
+### 3) 配置（可选）
+
+```bash
+cp .env.example .env
+```
+
+- `--llm` 精修 / 视觉 OCR / VLM 引擎需要 `DEEPSEEK_API_KEY`
+- `--layout-engine oxr` 需要显式配置 `OXR_API_BASE`（会把整本 PDF 上传到你指定的服务）
+- 缓存默认目录：Windows `%LOCALAPPDATA%\pdfscan2epub\cache`，其它平台
+  `~/.cache/pdfscan2epub`；可用 `PDF2EPUB_CACHE_DIR` 覆盖
+
+## 快速开始
+
+```bash
+# 扫描书 → EPUB（默认 MinerU，离线）
+pdf2epub 扫描书.pdf -o 扫描书.epub
+
+# 文字版 PDF（自动识别，走书签/标题拆章 + 文本重排）
+pdf2epub 文字书.pdf -o 文字书.epub
+
+# 先试转前 20 页看效果
+pdf2epub 扫描书.pdf -o 试转.epub --max-pages 20
+
+# 开启 LLM 精修（DeepSeek，整本约 20–40 分钟，有缓存）
+pdf2epub 扫描书.pdf -o 扫描书.epub --llm
+
+# 可选 OXR API 后端（需先配置 OXR_API_BASE）
+pdf2epub 扫描书.pdf -o 扫描书.epub --layout-engine oxr
+
+# 由已拆章的缓存 JSON / 整本 OCR 文本重新导出（秒级）
+pdf2epub --from-chapters-json <缓存目录>/ocr/书名.chapters.json -o 书名.epub
+pdf2epub --from-full-text <缓存目录>/ocr/书名.full.txt -o 书名.epub
+```
+
+Web UI：
+
+```bash
+pdf2epub-web                 # 打开 http://127.0.0.1:8080
+```
+
+Python API：
+
+```python
+from pdfscan2epub import convert_pdf_to_epub
+
+ok = convert_pdf_to_epub(
+    "scan.pdf", "scan.epub",
+    book_name="书名", author="作者",
+    options={"layout_engine": "mineru", "llm": False},
+    progress_callback=lambda stage, cur, total, msg: print(stage, cur, total, msg),
+)
+```
+
+完整 CLI 参数见 `pdf2epub --help`；options 全表见 [docs/OPTIONS.md](docs/OPTIONS.md)。
+
+## 引擎矩阵
+
+### 版面-内容解析（`--layout-engine`）
+
+| 取值 | 依赖 | 适用场景 | 失败行为 |
+|---|---|---|---|
+| `mineru`（默认） | 独立 MinerU（`MINERU_VENV` / PATH） | 常规中文/英文书、多栏教材；免费可缓存 | 扫描版无结果则明确失败（不产出半成品） |
+| `oxr` | OXR HTTP API（需显式 `OXR_API_BASE`） | 对比第三方解析质量；本地无 GPU | 默认回退 MinerU（`oxr_fallback=false` 可关闭） |
+| `hybrid` | MinerU + DeepSeek 视觉（按页） | 质量/成本折中：常规页走 MinerU，低完整页送 VLM | 无 Key 时整本按 MinerU 走 |
+| `vlm` | MinerU 裁图 + 逐页 DeepSeek 视觉 | 复杂版面（首字下沉、多段图注、漫画格） | 页面过短回退该页 MinerU 文本 |
+| `rules` / `paddlex` | 已弃用 | 兼容旧参数 | 按 `mineru` 处理 |
+
+### 扫描版 OCR 通道（`--ocr-engine`）
+
+| 取值 | 依赖 | 说明 |
+|---|---|---|
+| 默认 / `rapidocr` | `rapidocr-onnxruntime`（本地 ONNX） | 辅助通道：元数据、目录页、图注回填、逐字校准 |
+| `deepseek` | `DEEPSEEK_API_KEY` | 视觉 LLM 逐页结构化重建（零安装、零 GPU，慢） |
+| `hunyuan` | 自建 vLLM/SGLang 或本地权重 | 视觉 LLM 通道（`--hunyuan-mode api/local`） |
+
+> 扫描版正文的**默认**识别是 MinerU，不是 OCR 引擎；OCR 通道用于辅助与兜底。
+
+## 常用选项
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `-o, --output` | 与输入同名 `.epub` | 输出路径 |
+| `--book` / `--author` | 自动识别 | 书名 / 作者 |
+| `--layout-engine` | `mineru` | 版面解析后端（见上表） |
+| `--ocr-engine` | `rapidocr` | 扫描版兜底 OCR 通道 |
+| `--llm` | 关闭 | DeepSeek 精修 OCR 错字/断行/标题层级 |
+| `--force-ocr` | 关闭 | 文字版 PDF 也强制走扫描版路径 |
+| `--max-pages N` / `--pages A-B` | 全书 | 只处理前 N 页 / 页区间（0-based，调试用） |
+| `--split-chars` | `22000` | 单章拆分阈值（字符） |
+| `--cache-dir` | 见上文 | 缓存根目录 |
+| `--mineru-venv` | 环境变量 | MinerU 所在 venv |
+| `--mineru-backend` | `pipeline` | `pipeline` / `hybrid-engine` / `vlm-engine` |
+| `--mineru-api-url` | 空 | 远程 MinerU FastAPI 地址（云 GPU） |
+| `--oxr-api-base` / `--oxr-api-key` | 环境变量 | OXR 后端配置 |
+| `--hunyuan-mode` / `--hunyuan-endpoint` | `deepseek` / 空 | 视觉 LLM 通道配置 |
+
+完整表格（含 `mineru_*`、`oxr_*`、`vlm_*`、元数据类选项）见
+[docs/OPTIONS.md](docs/OPTIONS.md)。
+
+## 输出的 EPUB 长什么样
+
+- **目录**：NCX + EPUB3 nav 两级；`h1` 为部分/章，`h2` 为节，节条目用 `文件#锚点` 定位。
+- **章节**：每章一个 XHTML；超长章自动拆文件，尾块过小则并入前一文件。
+- **图片**：宽度按图片相对页宽换算（Clamp 0.35–0.92），连续多图横排（`.img-row`），
+  图注居中随图、不缩进。
+- **表格**：Markdown 管道表 → `<table>`；"历史年表"两列 → 无边框时间轴表格。
+- **引用/脚注/列表**：`blockquote` 左灰边样式、`footnote` 悬挂缩进灰字、`list` → `<li>`。
+- **参考文献**：定位参考文献章节 → 解析条目 → 追加独立「参考文献」章（可选 GROBID 增强）。
+- **元数据**：title（含副标题）/ creator / language / identifier（ISBN）/ publisher / date / description。
+- **CSS**：中文衬线字体栈、`line-height:1.85`、`text-align:justify`、`text-indent:2em`、
+  章首强制分页、书名页/插图/时间轴/引用样式。
+
+## 缓存与性能
+
+- 缓存位于 `PDF2EPUB_CACHE_DIR`（默认见上）：
+  - `ocr/<书名>.cover.jpeg` 封面
+  - `ocr/<书名>.pages.json` / `.chapters.json` / `.full.txt` 版面/章节/全文
+  - `ocr/_mineru_out/` MinerU 原始输出
+  - `ocr/<书名>.hunyuan.json` / `.oxr/` / `.llm/` 各通道缓存
+- 缓存校验含文件大小 + 页数（部分含内容指纹），失效自动重算；删除即重跑。
+- 参考耗时（一台普通 8 核 / 16GB 无 GPU 机器）：扫描书整本 MinerU 解析约 10–30 分钟；
+  `--llm` 再加 20–40 分钟。文字版 PDF 通常几十秒。
+- 元数据提取会 OCR 前 ≤12 页（除非显式提供 `isbn/publisher/date/subtitle`），
+  这是第一本书首次转换时的一次性成本。
+
+## 已知限制
+
+- **扫描版强依赖 MinerU**：没装 MinerU 时扫描版会明确失败（可显式改用 `oxr` / `vlm` 后端）。
+- `--max-pages` 对 MinerU 路径通过换算成 `page_start/page_end` 生效；OXR 是整本提交后过滤。
+- 视觉 OCR 通道（`deepseek`/`hunyuan`）只在 MinerU **无结果**时启用，不是优先通道。
+- OXR 后端限制：无可靠标题层级（启发式推断）、无跨页合并、表格 HTML→管道表、
+  公式按文本段落呈现、整本解析。
+- Web 任务表在进程内存中，重启即丢；默认单任务串行（`PDF2EPUB_WEB_CONCURRENCY` 可调）。
+- 输出为"重建"而非"像素级还原"：复杂异形版面、手写批注、竖排/漫画页仍建议人工抽查。
+- 未在 Python 3.13+ 上验证。
+
+## 常见问题
+
+见 [docs/FAQ.md](docs/FAQ.md)。高频问题：
+
+- **MinerU 找不到？** 设置 `MINERU_VENV`，或把 `mineru` 可执行文件加入 PATH；
+  详见 [docs/ENGINES.md](docs/ENGINES.md)。
+- **扫描版转换失败？** 先看日志里 MinerU 的最后输出；常见原因是模型未下载、显存/内存不足、
+  或 Windows 下临时路径过长（可设 `MINERU_TMP_DIR` 到短路径）。
+- **进度条不动？** Web UI 阶段进度来自 MinerU 的逐页输出，长书名/首次运行会较慢。
+- **中文乱码？** 文件均为 UTF-8；Windows 控制台如乱码可 `chcp 65001`。
+
+## 项目结构
+
+```
+pdfscan2epub/
+├── __init__.py          # 公共 API（延迟导入）
+├── converter.py         # convert_pdf_to_epub / 离线重建
+├── cli.py               # pdf2epub 命令行
+├── paths.py             # 缓存目录等路径锚点
+├── pdf_processor.py     # 编排层：判定 / 元数据 / 封面 / 引擎调度 / 参考文献
+├── mineru_engine.py     # MinerU 子进程调用 + 块适配
+├── oxr_ocr.py           # 可选 OXR HTTP API 后端
+├── vlm_engine.py        # VLM / Hybrid 引擎
+├── hunyuan_ocr.py       # 视觉 LLM OCR（HunyuanOCR / DeepSeek 视觉）
+├── llm_polish.py        # LLM 精修
+├── llm_client.py        # DeepSeek 客户端（重试/超时/token 统计）
+├── epub_engine.py      # 版面重建：跨页合并、标题判定、断词、参考切分
+├── epub_builder.py      # EPUB3 组装（CSS/目录/图片/表格/元数据）
+├── toc_engine.py        # 目录页 OCR → 逻辑页码归章
+├── doc_common.py        # 共享底层（章节切分、灰带检测等）
+├── reference_parser.py  # 参考文献条目解析
+├── book_pages.py        # 奇偶页/左右页判定
+├── cross_spread.py      # 跨页展开页检测
+├── paddlex_layout.py    # 已弃用的 PP-DocLayoutV3 路径
+├── monitoring.py        # 轻量 token 指标
+└── web/                 # Flask Web UI + 前端页面
+```
+
+## 开发与测试
+
+```bash
+pip install -e ".[dev,ocr,web,llm]"
+ruff check .
+pytest
+```
+
+测试不依赖 MinerU / OCR 模型 / 网络：`tests/test_integration_text_pdf.py` 用小型文字版 PDF
+走通"PDF → EPUB"全链路。贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 许可证
+
+本项目以 **AGPL-3.0-or-later** 发布，详见 [LICENSE](LICENSE)。
+
+为什么是 AGPL：核心依赖 PyMuPDF 与 EbookLib 均为 AGPL-3.0，分发本项目（及其修改版）需遵循
+AGPL。若你需要闭源/商业使用，请自行替换这些依赖（例如以 pypdfium2 替代 PyMuPDF）并遵守
+各依赖的许可证。第三方依赖清单与许可证见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+
+MinerU 以独立进程调用、由用户自行安装，不属于本项目分发内容，请遵循其自身许可证。

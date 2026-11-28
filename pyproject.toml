@@ -1,0 +1,83 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pdf-scan-to-epub"
+version = "1.0.0"
+description = "扫描版/文字版 PDF → 高质量 EPUB：MinerU 版面解析 + 章节重建 + 规范 EPUB 组装"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "pdf-scan-to-epub contributors" }]
+keywords = ["pdf", "epub", "scanned-pdf", "ocr", "mineru", "ebook", "cjk"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Text Processing :: Markup :: HTML",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+dependencies = [
+    "PyMuPDF>=1.24",
+    "pypdfium2>=4.30",
+    "EbookLib>=0.18",
+    "lxml>=4.9",
+    "numpy>=1.24",
+    "Pillow>=10.0",
+    "pdfplumber>=0.11",
+    "requests>=2.31",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# 本地轻量 OCR（元数据/目录/图注回填等）+ 英文断词
+ocr = ["rapidocr-onnxruntime>=1.3", "wordninja>=2.0"]
+# Web UI
+web = ["Flask>=3.0"]
+# LLM 精修 / 视觉 OCR / VLM 引擎
+llm = ["openai>=1.30"]
+# 已弃用的 PP-DocLayoutV3 版面路径（体积很大，一般不需要）
+paddle = ["paddlepaddle", "paddlex", "ultralytics"]
+# 本地 HunyuanOCR 权重推理（需 CUDA，≥8GB 显存）
+vision-local = ["torch", "transformers>=4.40"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+pdf2epub = "pdfscan2epub.cli:main"
+pdf2epub-web = "pdfscan2epub.web.app:main"
+
+[project.urls]
+Documentation = "https://github.com/etherealpsysimon-oss/pdf-scan-to-epub#readme"
+Source = "https://github.com/etherealpsysimon-oss/pdf-scan-to-epub"
+Issues = "https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/issues"
+
+[tool.setuptools.packages.find]
+include = ["pdfscan2epub*"]
+
+[tool.setuptools.package-data]
+pdfscan2epub = ["web/static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+exclude = ["pdfscan2epub/web/static"]
+
+[tool.ruff.lint]
+# 只启用"一定有问题"的规则：语法错误、未定义名、断链的 f-string 等。
+# 本仓库是大型 OCR/版面启发式代码库，不做风格类强制。
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.ruff.lint.per-file-ignores]
+"pdfscan2epub/__init__.py" = ["F401"]

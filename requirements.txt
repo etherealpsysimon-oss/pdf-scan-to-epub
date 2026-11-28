@@ -1,0 +1,16 @@
+# 推荐安装（基础 + Web + 本地 OCR + LLM 可选通道）
+# 最小安装：pip install -e .
+# 按需安装：pip install -e ".[web,ocr,llm]"
+PyMuPDF>=1.24
+pypdfium2>=4.30
+EbookLib>=0.18
+lxml>=4.9
+numpy>=1.24
+Pillow>=10.0
+pdfplumber>=0.11
+requests>=2.31
+python-dotenv>=1.0
+openai>=1.30
+Flask>=3.0
+rapidocr-onnxruntime>=1.3
+wordninja>=2.0
