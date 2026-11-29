@@ -16,6 +16,8 @@ import re
 import hashlib
 import html as _html
 
+from . import epub_toc
+
 # ============================================================
 # 排版样式
 # ============================================================
@@ -419,7 +421,6 @@ def build_epub(book_name: str, chapters_blocks: list, out_path: str,
         book.add_item(title_item)
 
         # ---- 章节 ----
-        toc_entries = []
         spine_items = [title_item]
         file_no = 0
         img_no = 0
@@ -430,24 +431,26 @@ def build_epub(book_name: str, chapters_blocks: list, out_path: str,
                 if b.get("type") == "image" and b.get("src") and b.get("file"):
                     image_files[b["src"]] = b["file"]
 
-        chapter_entries = []  # (level, title, href, uid, [(sec_title, sec_href, sec_uid),...])
+        # 目录树（两级：章 → 节）。章标题取组内首个 h1/h2/h3 标题块（清洗后作为目录名）；
+        # 章内更深层的 h2/h3/h4 作为节候选，统一交给 epub_toc 清洗/去噪/限额，
+        # 由 to_ebooklib_toc 转成 ebooklib 目录（无节标题的章只输出一个 Link，
+        # 不再出现「父 Section + 同名子 Link」的重复目录项）。
+        toc_nodes = []
         for ci, blocks in enumerate(chapters_blocks):
             if not blocks:
                 continue
-            # 章节标题（第一个 h1 部分 / h2 章，或默认名）
-            chap_title = ""
-            level = "h2"
+            # 章标题：组内第一个 h1/h2/h3 标题块；找不到（纯图片/无标题块）用"第N章"兜底
+            chap_block = None
             for b in blocks:
-                if b.get("type") in ("h1", "h2"):
-                    chap_title = (b.get("text") or "").strip()
-                    level = b.get("type")
+                if b.get("type") in ("h1", "h2", "h3") and (b.get("text") or "").strip():
+                    chap_block = b
                     break
-            if not chap_title:
-                chap_title = f"第{ci + 1}章"
+            raw_chap_title = (chap_block.get("text") or "").strip() if chap_block else ""
+            chap_title = epub_toc.normalize_title(raw_chap_title) or f"第{ci + 1}章"
+            chap_level = int(chap_block.get("type")[1]) if chap_block else 0
+            node = {"title": chap_title, "href": "", "children": []}
 
             chunks = split_chapter_blocks(blocks, target_chars=split_chars)
-            first_href = ""
-            sec_links = []  # 章内节标题 → 所在文件（供章→节 目录）
             for k, (slice_blocks, is_first) in enumerate(chunks):
                 file_no += 1
                 fname = f"text/chap_{file_no:04d}.xhtml"
@@ -463,49 +466,39 @@ def build_epub(book_name: str, chapters_blocks: list, out_path: str,
                 book.add_item(item)
                 spine_items.append(item)
                 if k == 0:
-                    first_href = fname
-                # 收集本文件内的二级标题（h2，作为章下的节）用于目录。
-                # 锚点 id 与 blocks_to_html 里 _heading_anchor 保持一致，href 用 文件#锚点
+                    node["href"] = fname
+                # 收集本文件内的节标题候选：比章标题更深的 h2/h3/h4。
+                # 锚点 id 与 blocks_to_html 里的 _heading_anchor 保持一致，href 用 文件#锚点
                 # 让 TOC 小节真正定位到正文，而非一律跳到章首页。
-                _sfile = fname
                 for _b in slice_blocks:
-                    if _b.get("type") == "h2" and (_b.get("text") or "").strip():
-                        _txt = _b["text"].strip()
-                        _anchor = _heading_anchor("h2", _txt)
-                        _href = f"{_sfile}#{_anchor}"
-                        _uid = f"sec-{hashlib.md5(_txt.encode()).hexdigest()[:10]}"
-                        sec_links.append((_txt, _href, _uid))
-            chapter_entries.append((level, chap_title, first_href, f"chap-{file_no:04d}",
-                                    sec_links))
+                    _btype = _b.get("type")
+                    if _btype not in ("h2", "h3", "h4") or _b is chap_block:
+                        continue
+                    _raw_text = _b.get("text") or ""
+                    if not _raw_text.strip():
+                        continue
+                    _lv = int(_btype[1])
+                    if _lv <= chap_level:
+                        continue
+                    node["children"].append({
+                        "title": _raw_text,
+                        "href": f"{fname}#{_heading_anchor(_btype, _raw_text)}",
+                        "children": [],
+                        "level": _lv,
+                        "kind": "section",
+                    })
+            toc_nodes.append(node)
 
-        # 构建层级目录：h1(部分) → Section，其下每个 h2 节为 Link；无 h1 时直接平铺各章 Link
-        toc_entries = []
-        cur_part = None
-        cur_links = []
-        for level, title, href, uid, sec_links in chapter_entries:
-            # 章内节：每个 h2 → 一个 Link（ebooklib Link(href, text, uid)，href 在前）
-            part_links = [epub.Link(su, sh, s_uid) for (sh, su, s_uid) in sec_links]
-            if level == "h1":
-                if cur_part is not None:
-                    toc_entries.append((cur_part, tuple(cur_links)))
-                cur_part = epub.Section(title, href)
-                # 若章内还有节标题，把它们挂在本章（Section）之下；否则章本身就是链接
-                cur_links = part_links or [epub.Link(href, title, uid)]
-            else:
-                # 无 h1：章作为链接，其节作为子链接
-                if part_links:
-                    cur_links.append(epub.Link(href, title, uid))
-                    cur_links.extend(part_links)
-                else:
-                    cur_links.append(epub.Link(href, title, uid))
-        if cur_part is not None:
-            toc_entries.append((cur_part, tuple(cur_links)))
-        else:
-            toc_entries = list(cur_links)
-
-        book.toc = tuple(toc_entries)
+        # 清洗目录树：规范化标题、去噪（图注/盒状标题/页码残留等）、去重、最多两级；
+        # 总条目 > 250 时自动 strict 收窄（保留全部章，只保留编号型节）。
+        tree = epub_toc.clean_tree(toc_nodes)
+        if not tree:
+            # 全书没有可用标题（空章节/纯图片）：至少给正文一个入口，避免空 nav。
+            fallback_title = epub_toc.normalize_title(book_name) or "正文"
+            tree = [{"title": fallback_title, "href": "text/title.xhtml", "children": []}]
+        book.toc = epub_toc.to_ebooklib_toc(tree)
         book.add_item(epub.EpubNcx())
-        book.add_item(epub.EpubNav())
+        book.add_item(epub.EpubNav(title="目录"))
 
         # ---- 插图：写入 EPUB（manifest 注册，供 <img src> 引用）----
         for src, fpath in image_files.items():

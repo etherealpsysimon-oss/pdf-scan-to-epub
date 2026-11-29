@@ -2,6 +2,32 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.0.2] - 2026-11-29
+
+### Fixed
+
+- **目录父子重复项**：章没有节标题时，不再输出「父 `Section` + 同名子 `Link`」——
+  每章在 `nav.xhtml` / `toc.ncx` 中只出现一次。
+- **目录漏掉 `h3` 节**：章内更深层的 `h2`/`h3`/`h4` 都收为节（最多两级），
+  之前只收 `h2`，大量真实小节进不了目录。
+- **目录标题噪声**：统一规范化标题（行尾页码/点线/“（续）”/章号与章名粘连/OCR 残片），
+  过滤图/表题注（`图4.1 …`）、教材盒状标题（`学习目标`/`本章小结`/`关键术语`/
+  `思考题`/`推荐阅读`…）、超长句、书名页/目录页标题；同父重复标题与父子同名去重。
+- **目录条目爆炸**：清洗后 >250 条自动 strict 收窄（保留全部章、节只留编号型），
+  收窄后仍 >400 条再降级为章级目录（chapters-only），避免长书目录上千条。
+
+### Changed
+
+- 新增 `pdfscan2epub/epub_toc.py`：目录清洗/重建共用模块（纯标准库；`normalize_title` /
+  `is_noise_title` / `tree_from_headings` / `clean_tree` / `render_nav_xhtml` /
+  `render_ncx` / `to_ebooklib_toc` / `validate_tree` / `stats`）。`epub_builder.build_epub`
+  的目录构建改用它，`build_epub` 公共 API 与 CLI 参数不变。
+- 新增测试：`tests/test_epub_toc.py`（清洗/渲染/ebooklib 转换单元测试）与
+  `tests/test_epub_builder_toc.py`（真实组装 EPUB 后校验 nav/ncx：章只出现一次、
+  `h3` 节、图注/盒状标题过滤、锚点全部可解析、>250 条目 strict 收窄）。
+- 文档同步：README 目录策略与项目结构、FAQ「目录跳不到小节？」、ARCHITECTURE 模块职责。
+- 版本号升至 `1.0.2`（`pyproject.toml` 与 `pdfscan2epub.__version__` 同步）。
+
 ## [1.0.1] - 2026-11-28
 
 ### Changed

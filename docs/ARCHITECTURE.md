@@ -22,6 +22,7 @@ build_book_epub(file_path, out_path, book_name, options, progress_callback)
 ├─ ⑤ 精修     llm=True → llm_polish.polish_chapters_blocks（失败保留原结果）
 ├─ ⑥ 参考文献 定位/解析参考文献章 → 追加独立「参考文献」章
 └─ ⑦ 组装     epub_builder.build_epub(chapters_blocks, out_path, options)
+               目录：epub_toc.clean_tree（规范化/去噪/去重/限额）→ to_ebooklib_toc
 ```
 
 进度回调签名：`(stage, current, total, message)`；阶段名
@@ -51,7 +52,8 @@ chapters_blocks = [
 ```
 
 `epub_builder.blocks_to_html` 负责把块渲染成 XHTML；`epub_engine` 负责从 OCR/版面的
-原始行重建块（跨页合并、标题层级、图注吸附、参考条目切分）。
+原始行重建块（跨页合并、标题层级、图注吸附、参考条目切分）。`epub_toc` 负责把各章标题
+序列清洗成「章 → 节」两级目录，并渲染 `nav.xhtml` / `toc.ncx`（也可独立用于重建既有 EPUB 的目录）。
 
 ## 3. 关键模块职责
 
@@ -61,7 +63,8 @@ chapters_blocks = [
 | `mineru_engine.py` | 调 MinerU 子进程（CLI 或 `python -c`），解析 tqdm 进度；把 `content_list_v2` 适配成块；图注回填、跨页页对、贴士框裁图 |
 | `toc_engine.py` | 书前目录页 OCR → (模块/章, 逻辑页码)；用"首个模块标题的物理页 − 目录逻辑页"求偏移，再按逻辑页归章 |
 | `epub_engine.py` | 版面重建：分栏阅读顺序、页眉页脚/页码剔除、标题判定、跨页段落合并、英文断词、图注吸附、参考条目切分、全文清洗 |
-| `epub_builder.py` | EPUB3 组装：CSS、书名页、封面、章节 XHTML、NCX + nav 两级目录、图片注册、表格/引用/脚注渲染、元数据 |
+| `epub_builder.py` | EPUB3 组装：CSS、书名页、封面、章节 XHTML、两级 TOC（交给 `epub_toc` 清洗）、图片注册、表格/引用/脚注渲染、元数据 |
+| `epub_toc.py` | 目录清洗/重建：标题规范化、图注/盒状标题等噪声过滤、同父与父子去重、strict（>250 只留编号节）与硬上限（>400 章级）收窄；渲染 `nav.xhtml`/`toc.ncx`、转 ebooklib toc（纯标准库） |
 | `vlm_engine.py` | Hybrid/VLM：MinerU 全本 + 完整性质量门 + 定向 VLM 重做；逐页缓存 |
 | `hunyuan_ocr.py` | 视觉 LLM OCR：逐页渲染 → Markdown → 块；支持 DeepSeek 视觉 / vLLM / 本地权重 |
 | `llm_polish.py` / `llm_client.py` | 分块精修（≤4500 字/块，并发 4）、幻觉过滤、章节级缓存；客户端含超时/重试/截断自动加预算 |
