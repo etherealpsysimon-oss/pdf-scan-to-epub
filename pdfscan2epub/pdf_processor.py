@@ -1530,6 +1530,23 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
     else:
         print("  [PDF] 文字版 PDF：跳过版面引擎，直接走原生文本提取"
               "（需要引擎可显式传 --layout-engine）")
+
+    # 预检：扫描版 + 本地 MinerU 缺失时尽早给出可操作提示（避免跑一段再以"无结果"失败）
+    if _run_engine and use_ocr and _engine in ("mineru", "hybrid", "vlm") \
+            and not options.get("mineru_api_url"):
+        try:
+            from .mineru_engine import mineru_available
+            if not mineru_available():
+                print("  [PDF] 未找到可用的 MinerU（扫描版需要版面引擎），已提前停止。")
+                print("        可任选其一：")
+                print("        1) 安装 MinerU 后设置 MINERU_VENV（见 docs/ENGINES.md）")
+                print("        2) 使用远程 MinerU：--mineru-api-url <url>")
+                print("        3) 改用 OXR：--layout-engine oxr（需 OXR_API_BASE）")
+                print("        运行 `pdf2epub doctor` 可查看本机环境与建议。")
+                return False
+        except Exception:  # noqa: BLE001 - 预检失败不阻断正常流程
+            pass
+
     if _engine == "text":
         pass  # 文字版：交给下文 parse_pdf_chapters
     elif _engine == "hybrid":

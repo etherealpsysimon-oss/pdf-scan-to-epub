@@ -25,6 +25,7 @@ def _build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用示例:
   pdf2epub book.pdf -o book.epub                       # 自动：已配 OXR 则 OXR 优先，否则 MinerU
+  pdf2epub doctor                                      # 环境自检：能否跑 MinerU / 需要哪些 API
   pdf2epub book.pdf -o book.epub --layout-engine oxr --oxr-api-base URL
   pdf2epub book.pdf -o book.epub --layout-engine mineru   # 强制本地 MinerU（快）
   pdf2epub book.pdf -o book.epub --llm
@@ -35,7 +36,7 @@ def _build_parser() -> argparse.ArgumentParser:
   PDF2EPUB_CACHE_DIR       缓存根目录（默认见 pdfscan2epub.paths）
   PDF2EPUB_LAYOUT_ENGINE   默认版面引擎（mineru/oxr/hybrid/vlm；不设则自适应）
   MINERU_VENV              安装了 MinerU 的 venv 路径（或把 mineru 放进 PATH）
-  DEEPSEEK_API_KEY         --llm / --ocr-engine deepseek 所需
+  DEEPSEEK_API_KEY         --llm / --ocr-engine deepseek 所需（可选，基础转换不需要）
   OXR_API_BASE / OXR_API_KEY   配置后默认走 OXR 主路线（准确但慢；失败回退 MinerU）
 """,
     )
@@ -221,6 +222,13 @@ def _progress_printer(quiet: bool):
 
 
 def main(argv=None) -> int:
+    # 子命令：pdf2epub doctor（环境自检）
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0] == "doctor":
+        from .doctor import main as doctor_main
+        return doctor_main(argv[1:])
+
     args = _build_parser().parse_args(argv)
     _apply_env(args)
 

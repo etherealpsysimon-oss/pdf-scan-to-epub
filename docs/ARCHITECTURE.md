@@ -73,6 +73,7 @@ chapters_blocks = [
 | `book_pages.py` / `cross_spread.py` | 奇偶页左右页判定；跨页展开页对（跨缝横幅）检测 |
 | `doc_common.py` / `reference_parser.py` | 共享叶子工具：章节切分、中文数字、灰带检测；参考文献解析 |
 | `paths.py` | 缓存目录等路径锚点（唯一来源） |
+| `doctor.py` | 环境自检：依赖/MinerU/硬件/可选 API 与能力判定（`pdf2epub doctor`） |
 | `web/app.py` | Flask：上传 → 后台线程 → 进度轮询 → 下载；任务表在内存 |
 
 ## 4. 缓存约定

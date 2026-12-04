@@ -127,6 +127,24 @@ def _mineru_cli() -> str:
     return None
 
 
+def mineru_available() -> bool:
+    """快速判断本机是否有可用的 MinerU（不启动子进程、不下载模型）。
+
+    用于转换前的预检：扫描版没有版面引擎时尽早给出可操作提示，
+    而不是跑一段再以"无结果"失败。
+    """
+    try:
+        if _mineru_cli() or _venv_dir():
+            return True
+    except Exception:  # noqa: BLE001 - 预检永远不能因探测失败而抛错
+        pass
+    try:
+        import importlib.util
+        return importlib.util.find_spec("mineru") is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 #: 临时输出路径的安全上限。Windows 未开启长路径（LongPathsEnabled=0）时硬上限是 260，
 #: 留一点余量给 MinerU 自己可能追加的后缀。
 _MAX_TEMP_PATH_SAFE = 250

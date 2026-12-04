@@ -28,6 +28,9 @@ OCR/版面结果按书缓存，重复导出秒回。
 - [核心特性](#核心特性)
 - [工作原理](#工作原理)
 - [环境要求](#环境要求)
+- [先自检：这台电脑能跑吗？](#先自检这台电脑能跑吗)
+- [需要 AI 大模型 API 吗？](#需要-ai-大模型-api-吗)
+- [最小安装（轻量版）](#最小安装轻量版)
 - [安装](#安装)
 - [快速开始](#快速开始)
 - [引擎矩阵](#引擎矩阵)
@@ -86,6 +89,47 @@ PDF ──► ① 版面-内容解析 ──► ② 块级重建 ──► ③ E
 - **MinerU**（扫描版本地引擎 / OXR 失败时的回退引擎）：单独安装即可，不需要装进本项目的 venv；
   如果只打算用 OXR 后端，可以不装
 - Windows / Linux / macOS 均可；Windows 上有针对 MAX_PATH 的临时路径护栏
+
+## 先自检：这台电脑能跑吗？
+
+```bash
+pdf2epub doctor          # 人读报告
+pdf2epub doctor --json   # 机器可读（脚本 / CI）
+```
+
+`doctor` 会检查：依赖是否齐全、Python 版本、内存/磁盘/GPU、MinerU 是否可用及版本、
+OXR / DeepSeek 是否配置，并直接给出**当前可用的模式**与安装建议：
+
+| 能力 | 需要什么 |
+|---|---|
+| 文字版 PDF → EPUB | 基础依赖（`pip install -e .`），**无需 MinerU / API / GPU** |
+| 扫描版 PDF（本地） | MinerU（独立 venv + 1–2GB 模型；4GB+ 内存；GPU 可选，CPU 较慢） |
+| 扫描版 PDF（远程） | `OXR_API_BASE`（整本 PDF 会上传到该服务，注意隐私） |
+| LLM 精修 / 视觉 OCR | `DEEPSEEK_API_KEY`（可选，不配置也能正常转换） |
+| Web UI | `pip install -e ".[web]"` |
+
+## 需要 AI 大模型 API 吗？
+
+**不需要**：默认转换（文字版走原生文本；扫描版走本地 MinerU）完全离线，
+不调用大模型、不需要任何 API Key。只有以下**可选增强**需要联网/Key：
+
+- `--llm`（DeepSeek 精修）：`DEEPSEEK_API_KEY`
+- `--ocr-engine deepseek`、`--layout-engine vlm` / `hybrid`：同上
+- `--layout-engine oxr`：`OXR_API_BASE`（OXR 解析服务；整本 PDF 会上传）
+- `--ocr-engine hunyuan`：自建 vLLM/SGLang 或本地权重（≥8GB 显存）
+
+## 最小安装（轻量版）
+
+| 目标 | 安装 | 额外成本 |
+|---|---|---|
+| 只转文字版 PDF | `pip install -e .` | 基础 Python 依赖（几十 MB 级），无模型 / 无 GPU / 无 API |
+| 加 Web UI | `pip install -e ".[web]"` | Flask |
+| 加本地 OCR 辅助（元数据/目录/图注回填） | `pip install -e ".[ocr]"` | onnxruntime + RapidOCR |
+| 扫描版（推荐质量） | 另装 MinerU 并设 `MINERU_VENV` | 1–2GB 模型、4GB+ 内存、整本 10–30 分钟 |
+| 扫描版（无本地算力） | 配 `OXR_API_BASE` | 需要外部服务（数据上传） |
+
+> 扫描版目前**必须有版面引擎**（MinerU 或 OXR）：项目有意移除了低质量的手写坐标重排回退。
+> 纯图片回退 / RapidOCR 轻量扫描模式还在规划中（见 CHANGELOG/ROADMAP）。
 
 ## 安装
 
@@ -148,6 +192,9 @@ cp .env.example .env
 ## 快速开始
 
 ```bash
+# 先自检本机环境（能否跑 MinerU / 需要哪些 API / 最小可用模式）
+pdf2epub doctor
+
 # 扫描书 → EPUB：未指定引擎时自适应
 #   已配置 OXR_API_BASE → OXR 优先（准确但慢），失败回退 MinerU
 #   未配置              → 本地 MinerU（快/离线）
@@ -301,6 +348,7 @@ pdfscan2epub/
 ├── converter.py         # convert_pdf_to_epub / 离线重建
 ├── cli.py               # pdf2epub 命令行
 ├── paths.py             # 缓存目录等路径锚点
+├── doctor.py            # 环境自检（依赖/MinerU/硬件/可选 API）
 ├── pdf_processor.py     # 编排层：判定 / 元数据 / 封面 / 引擎调度 / 参考文献
 ├── mineru_engine.py     # MinerU 子进程调用 + 块适配
 ├── oxr_ocr.py           # 可选 OXR HTTP API 后端

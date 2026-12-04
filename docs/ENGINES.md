@@ -2,6 +2,17 @@
 
 本工具本身只做"编排 + 重建 + 组装"；版面解析和 OCR 由可替换的后端完成。
 
+## 0. 先跑环境自检（推荐第一步）
+
+```bash
+pdf2epub doctor            # 人读
+pdf2epub doctor --json     # 机器可读
+```
+
+它会检查：依赖、内存/磁盘/GPU、MinerU 是否可用及版本、OXR/DeepSeek 是否配置，
+并直接给出"文字版 / 扫描版本地 / 扫描版远程 / LLM 增强 / Web UI"的能力判定与安装建议。
+扫描版在缺少 MinerU 时，转换前也会自动提示，而不是跑一段再失败。
+
 未显式指定 `layout_engine` 时的**自适应默认**：
 
 - 配置了 `OXR_API_BASE`（或 `--oxr-api-base`）→ **OXR 优先**（准确但慢，失败自动回退 MinerU）；

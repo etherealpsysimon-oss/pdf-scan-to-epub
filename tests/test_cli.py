@@ -52,6 +52,23 @@ def test_pages_and_max_pages_conflict_returns_2(tmp_path):
     assert "不能同时" in (proc.stdout + proc.stderr)
 
 
+def test_doctor():
+    proc = _run("doctor")
+    assert proc.returncode == 0
+    assert "环境自检" in proc.stdout
+    assert "MinerU" in proc.stdout
+
+
+def test_doctor_json():
+    import json
+
+    proc = _run("doctor", "--json")
+    assert proc.returncode == 0
+    data = json.loads(proc.stdout)
+    assert "capabilities" in data
+    assert "dependencies" in data
+
+
 def test_from_chapters_failure_does_not_print_output(tmp_path):
     """空章节 JSON 应返回 1，且不能打印“输出:”（此前会误报成功路径）。"""
     empty = tmp_path / "empty.json"

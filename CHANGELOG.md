@@ -2,6 +2,23 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.1.0] - 2026-12-04
+
+### Added
+
+- **`pdf2epub doctor` 环境自检**：一条命令判断本机能否跑这套工具——
+  依赖是否齐全、内存/磁盘/GPU、MinerU 是否可用及版本、OXR / DeepSeek 是否已配置，
+  并给出「文字版 / 扫描版本地 / 扫描版远程 / LLM 增强 / Web UI」的能力判定与安装建议。
+  支持 `--json`（机器可读）与 `--probe`（额外探测 GROBID 网络）。
+- **扫描版转换前置检查**：扫描版但未找到 MinerU 时，不再先跑一段再以"无结果"失败，
+  而是立即给出可操作提示（安装 MinerU / `--mineru-api-url` / 改用 OXR / 运行 doctor）。
+- 文档新增「先自检 / 是否需要 API / 最小安装」说明，明确：**基础转换不需要任何 AI API Key**；
+  文字版 PDF 用基础安装即可，扫描版才需要 MinerU 或 OXR。
+
+### Changed
+
+- CLI 帮助与 README/FAQ/ENGINES 增加 `doctor` 用法与最小安装矩阵。
+
 ## [1.0.3] - 2026-12-04
 
 ### Fixed
