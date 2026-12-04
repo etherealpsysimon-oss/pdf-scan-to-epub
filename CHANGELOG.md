@@ -2,6 +2,31 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.0.3] - 2026-12-04
+
+### Fixed
+
+- **文字版 PDF 不再默认启动版面引擎**：旧行为对 `use_ocr=False` 的文字版 PDF 也会先跑
+  MinerU/OXR（MinerU 已安装时白等 10–30 分钟，且可能用 OCR 结果覆盖干净文本层）。
+  现在文字版直接走书签/标题拆章 + 文本重排；需要引擎时显式 `--layout-engine` 即可。
+- **同名标题重复锚点**：全书标题统一预分配唯一 `_anchor` id，修复同一章出现两个同名标题时
+  XHTML 重复 `id`、目录跳转到错误位置的问题（EPUB/EPUBCheck 规范问题）。
+- **EPUB 原子写入**：先写临时文件再 `os.replace`，转换中断不会留下损坏的 `.epub`，
+  也不会破坏上一次的成品。
+- **`--from-chapters-json` / `--from-full-text`**：兼容带 BOM 的 UTF-8（Windows 记事本保存的
+  JSON）；失败时不再打印"输出:"，并给出明确错误信息与退出码。
+- **`--pages` 与 `--max-pages` 同时使用**：现在直接报参数错误（此前语义混乱）。
+- **MinerU 子进程超时保护**：默认 3600s 硬超时（`--mineru-timeout` / `MINERU_TIMEOUT` 可调），
+  超时终止子进程并报错，避免转换无限挂起。
+- `CONTRIBUTING.md` 的克隆地址占位符修正。
+
+### Added
+
+- CLI `--mineru-timeout`；CI 增加 Windows job、sdist/wheel 构建与安装 smoke、pytest 覆盖率报告。
+- `dev` extras 增加 `pytest-cov` / `build` / `twine`。
+- 测试：BOM JSON、CLI 失败不打印输出路径、页参数冲突、重复标题锚点唯一性、
+  文字版 PDF 不调用版面引擎、版本号与 `pyproject.toml` 同步。
+
 ## [1.0.2] - 2026-11-29
 
 ### Fixed

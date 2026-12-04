@@ -42,3 +42,30 @@ def test_bad_pages_argument_returns_2(tmp_path):
     proc = _run(str(fake), "--pages", "abc")
     assert proc.returncode == 2
     assert "pages" in (proc.stdout + proc.stderr).lower()
+
+
+def test_pages_and_max_pages_conflict_returns_2(tmp_path):
+    fake = tmp_path / "fake.pdf"
+    fake.write_bytes(b"%PDF-1.4\n")
+    proc = _run(str(fake), "--pages", "0-5", "--max-pages", "3")
+    assert proc.returncode == 2
+    assert "不能同时" in (proc.stdout + proc.stderr)
+
+
+def test_from_chapters_failure_does_not_print_output(tmp_path):
+    """空章节 JSON 应返回 1，且不能打印“输出:”（此前会误报成功路径）。"""
+    empty = tmp_path / "empty.json"
+    empty.write_text('{"chapters": []}', encoding="utf-8")
+    out = tmp_path / "out.epub"
+    proc = _run("--from-chapters-json", str(empty), "-o", str(out))
+    assert proc.returncode == 1
+    assert "输出:" not in proc.stdout
+    assert "没有有效章节" in (proc.stdout + proc.stderr)
+    assert not out.exists()
+
+
+def test_from_chapters_missing_file_returns_2(tmp_path):
+    proc = _run("--from-chapters-json", str(tmp_path / "nope.json"),
+                "-o", str(tmp_path / "out.epub"))
+    assert proc.returncode == 2
+    assert "无法读取" in (proc.stdout + proc.stderr)

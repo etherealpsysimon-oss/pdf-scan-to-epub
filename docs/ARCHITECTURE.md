@@ -10,7 +10,8 @@ build_book_epub(file_path, out_path, book_name, options, progress_callback)
 ├─ ① meta     元数据：渲染前 ≤12 页 + OCR → ISBN/出版社/日期/副标题（四项齐全可跳过）
 ├─ ② cover    封面：第 1 页渲染 JPEG
 ├─ ③ 判定     _detect_scan_ratio：逐页文本层字符数 → use_ocr
-├─ ④ 解析     引擎选择 = _select_layout_engine(options)
+├─ ④ 解析     仅扫描版（use_ocr）或显式指定 layout_engine 时运行引擎；文字版 PDF
+│              默认跳过引擎，直接走 ⑤ 的原生文本路径（避免 OCR 覆盖干净文本层）
 │              （显式 layout_engine > PDF2EPUB_LAYOUT_ENGINE > 自适应：
 │                配了 OXR_API_BASE → oxr；否则 mineru）
 │             ├─ oxr     → oxr_to_blocks()（主路线；失败默认回退 mineru）

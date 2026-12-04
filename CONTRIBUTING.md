@@ -5,7 +5,7 @@
 ## 开发环境
 
 ```bash
-git clone https://github.com/OWNER/pdf-scan-to-epub.git
+git clone https://github.com/etherealpsysimon-oss/pdf-scan-to-epub.git
 cd pdf-scan-to-epub
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate

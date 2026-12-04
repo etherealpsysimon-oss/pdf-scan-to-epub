@@ -16,7 +16,10 @@ import json
 import subprocess
 import sys
 import hashlib
+import threading
+import time
 from collections import deque
+from queue import Empty, Queue
 import numpy as np
 
 # OCR 缓存目录（与 pdf_processor / epub_engine 等保持一致的值；各模块自带一份，
@@ -266,6 +269,37 @@ def run_mineru(file_path: str, out_root: str, options: dict,
             print(f"  [MinerU] 启动失败（{e}）")
             raise RuntimeError(f"MinerU 启动失败: {e}")
         _rc = None
+        # 超时保护：MinerU 卡死（模型下载、CUDA 初始化异常等）时不允许无限等待。
+        # 默认 3600s，可用 options["mineru_timeout"] 或 MINERU_TIMEOUT 覆盖（<=0 视为默认）。
+        try:
+            _timeout_s = float(options.get("mineru_timeout")
+                               or os.environ.get("MINERU_TIMEOUT", "3600") or 3600)
+        except (TypeError, ValueError):
+            _timeout_s = 3600.0
+        if _timeout_s <= 0:
+            _timeout_s = 3600.0
+        _timed_out = {"v": False}
+
+        def _kill_process_tree() -> None:
+            """尽力杀掉 MinerU 及其子进程（Windows 用 taskkill /T 连子进程一起杀）。"""
+            try:
+                if os.name == "nt":
+                    subprocess.run(
+                        ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        timeout=30)
+                else:
+                    proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+
+        def _kill_on_timeout():
+            _timed_out["v"] = True
+            _kill_process_tree()
+
+        _timer = threading.Timer(_timeout_s, _kill_on_timeout)
+        _timer.daemon = True
+        _timer.start()
         # MinerU 依次输出多条进度条：Layout/OCR-rec/Seal（快速批处理）→
         # Processing pages N/M（M=总页数，真正的逐页进度）。优先用 Processing pages
         # 上报（单调），未出现前先用其余上行进度占位。
@@ -274,47 +308,88 @@ def run_mineru(file_path: str, out_root: str, options: dict,
         # 之类）此前被整条丢弃，失败时只抛一句"MinerU 运行失败"——现场完全无法定位
         # （2026-09-21 的 MAX_PATH 事故就是这么被埋掉的）。滚动保留最后若干行，失败时打印。
         _tail = deque(maxlen=25)
+
+        def _handle_line(_line: str) -> None:
+            nonlocal _last_pct
+            if "Processing pages" in _line:
+                _tail.append(_line)
+                _m = re.search(r'(\d+)\s*/\s*(\d+)', _line)
+                if _m:
+                    _cur, _tot = int(_m.group(1)), int(_m.group(2))
+                    _pct = (_cur / _tot * 100.0) if _tot > 0 else 0.0
+                    if progress_callback and _pct >= _last_pct - 0.5:
+                        _last_pct = _pct
+                        progress_callback("layout", int(round(_pct)), 100,
+                                          f"MinerU 版面解析 {_pct:.0f}%")
+            else:
+                _pct = _parse_mineru_progress(_line)
+                if _pct is None:
+                    # 进度条以外的一律留档（报错、警告、异常栈都在这里）
+                    _tail.append(_line)
+                elif progress_callback and _pct >= _last_pct - 0.5:
+                    _last_pct = _pct
+                    progress_callback("layout", int(round(_pct)), 100,
+                                      f"MinerU 版面解析 {_pct:.0f}%")
+
+        # 用独立线程读 stdout：tqdm 在管道下用 \r 原地刷新，且子进程卡死时
+        # 主线程直接 read(1) 会永久阻塞、无法响应超时。读线程把"行"放进队列，
+        # 主线程带超时地消费；超时/取消即可退出。
+        _line_queue: "Queue[str]" = Queue()
+
+        def _reader() -> None:
+            try:
+                _buf2 = ""
+                while True:
+                    _ch = proc.stdout.read(1)
+                    if not _ch:
+                        break
+                    _buf2 += _ch
+                    while "\r" in _buf2 or "\n" in _buf2:
+                        _nl = (min(_buf2.find("\r"), _buf2.find("\n"))
+                               if ("\r" in _buf2 and "\n" in _buf2)
+                               else (_buf2.find("\r") if "\r" in _buf2 else _buf2.find("\n")))
+                        _ln = _buf2[:_nl].strip()
+                        _buf2 = _buf2[_nl + 1:]
+                        if _ln:
+                            _line_queue.put(_ln)
+                if _buf2.strip():
+                    _line_queue.put(_buf2.strip())
+            except Exception:  # noqa: BLE001 - 管道被关闭/进程被杀
+                pass
+            finally:
+                _line_queue.put(None)
+
+        threading.Thread(target=_reader, daemon=True).start()
         try:
-            # tqdm 在非 TTY 管道下用 \r 原地刷新，不换行；需同时按 \r/\n 分帧。
-            _buf = ""
             while True:
-                _ch = proc.stdout.read(1)
-                if not _ch:
-                    break
-                _buf += _ch
-                while "\r" in _buf or "\n" in _buf:
-                    _nl = min(_buf.find("\r"), _buf.find("\n")) if ("\r" in _buf and "\n" in _buf) else (
-                        _buf.find("\r") if "\r" in _buf else _buf.find("\n"))
-                    _line = _buf[:_nl]
-                    _buf = _buf[_nl + 1:]
-                    _line = _line.strip()
-                    if not _line:
-                        continue
-                    if "Processing pages" in _line:
-                        _tail.append(_line)
-                        _m = re.search(r'(\d+)\s*/\s*(\d+)', _line)
-                        if _m:
-                            _cur, _tot = int(_m.group(1)), int(_m.group(2))
-                            _pct = (_cur / _tot * 100.0) if _tot > 0 else 0.0
-                            if progress_callback and _pct >= _last_pct - 0.5:
-                                _last_pct = _pct
-                                progress_callback("layout", int(round(_pct)), 100,
-                                                  f"MinerU 版面解析 {_pct:.0f}%")
+                try:
+                    _line = _line_queue.get(timeout=0.2)
+                except Empty:
+                    if _timed_out["v"]:
+                        break
+                    if proc.poll() is not None:
+                        # 进程已退出：再等读线程把缓冲刷完
+                        try:
+                            _line = _line_queue.get(timeout=1.0)
+                        except Empty:
+                            break
                     else:
-                        _pct = _parse_mineru_progress(_line)
-                        if _pct is None:
-                            # 进度条以外的一律留档（报错、警告、异常栈都在这里）
-                            _tail.append(_line)
-                        elif progress_callback and _pct >= _last_pct - 0.5:
-                            _last_pct = _pct
-                            progress_callback("layout", int(round(_pct)), 100,
-                                              f"MinerU 版面解析 {_pct:.0f}%")
+                        continue
+                if _line is None:
+                    break
+                _handle_line(_line)
+            if _timed_out["v"]:
+                try:
+                    proc.stdout.close()   # 解锁仍在阻塞的读线程
+                except Exception:  # noqa: BLE001
+                    pass
             proc.wait()
             _rc = proc.returncode
         except KeyboardInterrupt:
-            proc.kill()
+            _kill_process_tree()
             raise
         finally:
+            _timer.cancel()
             if alias_needed:      # 短名工作副本用完即删（硬链接不占空间，但别留垃圾）
                 try:
                     if os.path.exists(work_path):
@@ -326,6 +401,12 @@ def run_mineru(file_path: str, out_root: str, options: dict,
             print(f"  [MinerU] {reason}；子进程最后的输出：")
             for _l in _tail:
                 print(f"    | {_l}")
+
+        if _timed_out["v"]:
+            _dump_tail(f"MinerU 超时（>{_timeout_s:.0f}s），已终止子进程")
+            raise RuntimeError(
+                f"MinerU 运行超时（>{_timeout_s:.0f}s）；可用 --mineru-timeout "
+                f"或 MINERU_TIMEOUT 调整")
 
         if _rc and _rc != 0:
             if not (os.path.exists(cl_v2) and os.path.exists(middle)):

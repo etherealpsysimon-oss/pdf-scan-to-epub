@@ -50,6 +50,8 @@ Linux/macOS 把 `Scripts` 换成 `bin`。
 - **首次运行很慢**：要下载版面/OCR 模型（约 1–2 GB），只发生一次。
 - **`Path ... does not exist` / MAX_PATH**：设 `MINERU_TMP_DIR` 到短路径（如 `D:\mt`）。
 - **显存/内存不足**：用 `pipeline` 后端、`--mineru-device cpu`，或只处理部分页（`--max-pages`）。
+- **长时间无输出/卡死**：MinerU 子进程默认 1 小时硬超时（超时终止并报错），
+  可用 `--mineru-timeout 秒` 或环境变量 `MINERU_TIMEOUT` 调整。
 - **模型下载失败**：MinerU 支持 HuggingFace/ModelScope 源；按其文档配置镜像后重试。
 
 ## 2. OXR HTTP API（配置后优先的主路线）

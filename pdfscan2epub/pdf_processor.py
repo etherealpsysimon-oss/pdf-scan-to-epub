@@ -1511,15 +1511,28 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
     use_ocr = force_ocr or (scan_ratio > 0.5 and text_chars < 50000)
 
     blocks_list = []
-    # 版面-内容提取引擎（未显式指定时由 _select_layout_engine 自适应）：
+    # 版面-内容提取引擎（显式指定时尊重用户选择；否则自适应）：
     #   oxr     = OXR API 后端（配置了 OXR_API_BASE / oxr_api_base 时的默认：准确但慢，
     #             失败默认回退 MinerU，可用 oxr_fallback=False 关闭）
     #   mineru  = 本地 MinerU（未配置 OXR 时的默认：快/免费/可缓存）
     #   hybrid  = MinerU 全本 + 每页完整性质量门 + 不完整页单独 VLM 重做（成本/质量最优）
     #   vlm     = 全本 VLM 混合（DeepSeek-VL 结构 + MinerU 裁图，质量最高但慢/贵）
-    _engine = _select_layout_engine(options)
-    print(f"  [PDF] 版面解析引擎：{_engine}")
-    if _engine == "hybrid":
+    #
+    # 重要：文字版 PDF 默认**不跑版面引擎**（直接走原生文本提取）。
+    # 旧行为对文字版也无条件启动 MinerU/OXR：既慢（模型+OCR 几分钟到几十分钟），
+    # 又可能用 OCR 结果覆盖干净的文本层。需要引擎时显式 --layout-engine 即可。
+    _engine_explicit = bool(str(options.get("layout_engine") or "").strip()
+                            or str(os.environ.get("PDF2EPUB_LAYOUT_ENGINE") or "").strip())
+    _run_engine = bool(use_ocr or _engine_explicit)
+    _engine = _select_layout_engine(options) if _run_engine else "text"
+    if _run_engine:
+        print(f"  [PDF] 版面解析引擎：{_engine}")
+    else:
+        print("  [PDF] 文字版 PDF：跳过版面引擎，直接走原生文本提取"
+              "（需要引擎可显式传 --layout-engine）")
+    if _engine == "text":
+        pass  # 文字版：交给下文 parse_pdf_chapters
+    elif _engine == "hybrid":
         print("  [PDF] 使用级联引擎（MinerU + 完整性质量门 + 定向 VLM）...")
         try:
             from .vlm_engine import hybrid_to_blocks

@@ -177,9 +177,35 @@ def _esc(s: str, quote: bool = False) -> str:
 def _heading_anchor(btype: str, text: str) -> str:
     """为标题生成稳定锚点 id，供 TOC 小节链接定位（text/chap_00XX.xhtml#sec-xxx）。
 
-    块里有 _anchor 优先；否则按标题文本生成短哈希，避免中文长标题直接进 URL。
+    块里有 ``_anchor`` 优先（见 :func:`_assign_heading_anchors`）；否则按标题文本生成短哈希，
+    避免中文长标题直接进 URL。
     """
     return f"sec-{hashlib.md5((btype + '|' + text).encode('utf-8')).hexdigest()[:10]}"
+
+
+def _assign_heading_anchors(chapters_blocks: list) -> None:
+    """为全书标题块分配**唯一**的 ``_anchor`` id（原地写入块字典）。
+
+    旧实现每个标题各自按 "类型+文本" 哈希：同一章里出现两个同名标题
+    （如两个"本章小结"/"思考题"）会生成相同 ``id``，导致 EPUB/XHTML 里 id 重复、
+    目录链接跳到错误位置、EPUBCheck 报错。这里用全书去重表兜底，重复时追加 ``-2``/``-3``。
+    """
+    used = set()
+    for blocks in chapters_blocks or []:
+        for b in blocks or []:
+            if b.get("type") not in ("h1", "h2", "h3", "h4"):
+                continue
+            text = (b.get("text") or "").strip()
+            if not text:
+                continue
+            base = _heading_anchor(b["type"], text)
+            anchor = base
+            n = 2
+            while anchor in used:
+                anchor = f"{base}-{n}"
+                n += 1
+            used.add(anchor)
+            b["_anchor"] = anchor
 
 
 def blocks_to_html(blocks: list, first_file: bool = False) -> str:
@@ -243,21 +269,21 @@ def blocks_to_html(blocks: list, first_file: bool = False) -> str:
         if btype in ("h1", "h2"):
             cls = "first" if (first_file and not seen_first_heading) else ""
             seen_first_heading = True
-            _anchor = _heading_anchor(btype, text)
+            _anchor = b.get("_anchor") or _heading_anchor(btype, text)
             if _anchor:
                 tag = f'<{btype} id="{_anchor}"' + (f' class="{cls}"' if cls else "") + ">"
             else:
                 tag = f'<{btype} class="{cls}">' if cls else f"<{btype}>"
             parts.append(f"{tag}{_esc(text)}</{btype}>")
         elif btype == "h3":
-            _anchor = _heading_anchor(btype, text)
+            _anchor = b.get("_anchor") or _heading_anchor(btype, text)
             _id = f' id="{_anchor}"' if _anchor else ""
             if b.get("center"):
                 parts.append(f'<h3{_id} class="center">{_esc(text)}</h3>')
             else:
                 parts.append(f"<h3{_id}>{_esc(text)}</h3>")
         elif btype == "h4":
-            _anchor = _heading_anchor(btype, text)
+            _anchor = b.get("_anchor") or _heading_anchor(btype, text)
             _id = f' id="{_anchor}"' if _anchor else ""
             if b.get("center"):
                 parts.append(f'<h4{_id} class="center">{_esc(text)}</h4>')
@@ -431,6 +457,9 @@ def build_epub(book_name: str, chapters_blocks: list, out_path: str,
                 if b.get("type") == "image" and b.get("src") and b.get("file"):
                     image_files[b["src"]] = b["file"]
 
+        # 标题锚点预分配（全书唯一；避免同名标题产生重复 id，TOC 与正文共用同一份）
+        _assign_heading_anchors(chapters_blocks)
+
         # 目录树（两级：章 → 节）。章标题取组内首个 h1/h2/h3 标题块（清洗后作为目录名）；
         # 章内更深层的 h2/h3/h4 作为节候选，统一交给 epub_toc 清洗/去噪/限额，
         # 由 to_ebooklib_toc 转成 ebooklib 目录（无节标题的章只输出一个 Link，
@@ -482,7 +511,7 @@ def build_epub(book_name: str, chapters_blocks: list, out_path: str,
                         continue
                     node["children"].append({
                         "title": _raw_text,
-                        "href": f"{fname}#{_heading_anchor(_btype, _raw_text)}",
+                        "href": f"{fname}#{_b.get('_anchor') or _heading_anchor(_btype, _raw_text)}",
                         "children": [],
                         "level": _lv,
                         "kind": "section",
@@ -518,10 +547,23 @@ def build_epub(book_name: str, chapters_blocks: list, out_path: str,
 
         book.spine = ["nav"] + spine_items
 
-        epub.write_epub(out_path, book, {"raise_exceptions": True})
-        if not os.path.exists(out_path):
-            print(f"  [EPUB] 写入失败（文件未生成）: {out_path}")
-            return False
+        # 原子写：先写临时文件，成功后 os.replace 覆盖目标。
+        # 这样中途崩溃/中断不会留下损坏的 .epub，也不会破坏上一次的成品。
+        tmp_path = out_path + ".tmp"
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            epub.write_epub(tmp_path, book, {"raise_exceptions": True})
+            if not os.path.exists(tmp_path):
+                print(f"  [EPUB] 写入失败（临时文件未生成）: {tmp_path}")
+                return False
+            os.replace(tmp_path, out_path)
+        finally:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
         return True
     except Exception as e:
         print(f"  [EPUB] 生成失败: {e}")

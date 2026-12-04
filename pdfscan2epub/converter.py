@@ -89,8 +89,9 @@ def convert_from_chapters_json(chapters_json_path: str, output_path: str = "",
                                options: Optional[dict] = None) -> bool:
     """跳过 PDF 解析，直接由已拆章的缓存 JSON 重新导出 EPUB。
 
-    ``chapters.json`` 由主干流程写入缓存目录（``<cache>/ocr/<书名>.chapters.json``），
-    适合反复调整排版/元数据时秒级重排。
+    ``chapters.json`` 结构为 ``{"book_name": "...", "chapters": [[block, ...], ...]}``；
+    可来自缓存目录（``<cache>/ocr/<书名>.chapters.json``，由 ``pdf2epub inspect --save-chapters``
+    导出）或自行准备。读取时兼容带 BOM 的 UTF-8（Windows 记事本保存的 JSON 常见）。
     """
     import json
 
@@ -98,7 +99,7 @@ def convert_from_chapters_json(chapters_json_path: str, output_path: str = "",
     from . import paths
     from .pdf_processor import generate_epub
 
-    with open(chapters_json_path, "r", encoding="utf-8") as f:
+    with open(chapters_json_path, "r", encoding="utf-8-sig") as f:
         data = json.load(f)
     chapters = data.get("chapters") or []
     if not chapters:
@@ -125,7 +126,7 @@ def convert_from_full_text(full_text_path: str, output_path: str = "",
     from .epub_builder import build_epub
     from .epub_engine import clean_full_book_text, split_blocks_into_chapters
 
-    with open(full_text_path, "r", encoding="utf-8") as f:
+    with open(full_text_path, "r", encoding="utf-8-sig") as f:
         text = f.read()
     book_name = book_name or os.path.splitext(os.path.basename(full_text_path))[0]
     output_path = output_path or os.path.join(os.getcwd(), build_book_name(book_name) + ".epub")

@@ -74,6 +74,8 @@ def _build_parser() -> argparse.ArgumentParser:
     g2.add_argument("--mineru-lang", default="", help="OCR 语言（默认 ch；英文书可用 en）")
     g2.add_argument("--mineru-api-url", default="",
                     help="远程 MinerU FastAPI 服务地址（云 GPU 部署时使用）")
+    g2.add_argument("--mineru-timeout", type=float, default=0,
+                    help="MinerU 子进程超时秒数（默认 3600；超时会终止并报错，可防挂死）")
     g2.add_argument("--mineru-formula", action="store_true", help="解析公式（更慢）")
     g2.add_argument("--mineru-table", action="store_true", help="解析表格（更慢）")
 
@@ -177,6 +179,8 @@ def _build_options(args: argparse.Namespace) -> dict:
         opts["mineru_formula"] = True
     if args.mineru_table:
         opts["mineru_table"] = True
+    if args.mineru_timeout:
+        opts["mineru_timeout"] = float(args.mineru_timeout)
 
     if args.oxr_api_base:
         opts["oxr_api_base"] = args.oxr_api_base
@@ -188,6 +192,8 @@ def _build_options(args: argparse.Namespace) -> dict:
         opts["oxr_fallback"] = False
 
     # 页范围：MinerU/OXR 用 page_start/page_end（0-based）；max_pages 用于兼容旧路径
+    if (args.pages or "").strip() and args.max_pages > 0:
+        raise ValueError("--pages 与 --max-pages 不能同时使用（前者是页区间 START-END，后者是前 N 页）")
     start, end = _parse_pages(args.pages)
     if args.max_pages > 0:
         opts["max_pages"] = int(args.max_pages)
@@ -228,21 +234,28 @@ def main(argv=None) -> int:
         from .converter import convert_from_chapters_json
         book = args.book or None
         out = args.output or ""
-        if not out and not args.from_chapters_json:
-            print("错误：--from-chapters-json 需要 -o 输出路径或可推导的目录/文件名")
-            return 2
         # 缺省输出：与 JSON 同目录、同书名
         if not out:
             stem = os.path.splitext(os.path.basename(args.from_chapters_json))[0]
             out = os.path.join(os.path.dirname(os.path.abspath(args.from_chapters_json)),
                                f"{book or stem}.epub")
-        ok = convert_from_chapters_json(
-            args.from_chapters_json, out, book_name=book or "",
-            author=args.author or None,
-            options={"llm": args.llm, "author": args.author or None,
-                     "split_chars": args.split_chars})
-        print("输出:", out)
-        return 0 if ok else 1
+        try:
+            ok = convert_from_chapters_json(
+                args.from_chapters_json, out, book_name=book or "",
+                author=args.author or None,
+                options={"llm": args.llm, "author": args.author or None,
+                         "split_chars": args.split_chars})
+        except (ValueError, OSError, UnicodeError) as exc:
+            print(f"错误：无法读取 chapters JSON：{exc}", file=sys.stderr)
+            return 2
+        except Exception as exc:  # noqa: BLE001 - CLI 兜底：不向用户抛 traceback
+            print(f"错误：重建失败：{exc}", file=sys.stderr)
+            return 1
+        if ok:
+            print("输出:", out)
+            return 0
+        print("错误：chapters JSON 中没有有效章节，未生成 EPUB", file=sys.stderr)
+        return 1
 
     # 2) 由整本 OCR 文本重建
     if args.from_full_text:
@@ -251,14 +264,24 @@ def main(argv=None) -> int:
         if not out:
             book = args.book or os.path.splitext(os.path.basename(args.from_full_text))[0]
             out = os.path.join(os.getcwd(), f"{book}.epub")
-        ok = convert_from_full_text(
-            args.from_full_text, out, book_name=args.book or "",
-            author=args.author or None,
-            options={"llm": args.llm, "author": args.author or None,
-                     "split_chars": args.split_chars},
-            progress_callback=_progress_printer(args.quiet))
-        print("输出:", out)
-        return 0 if ok else 1
+        try:
+            ok = convert_from_full_text(
+                args.from_full_text, out, book_name=args.book or "",
+                author=args.author or None,
+                options={"llm": args.llm, "author": args.author or None,
+                         "split_chars": args.split_chars},
+                progress_callback=_progress_printer(args.quiet))
+        except (ValueError, OSError, UnicodeError) as exc:
+            print(f"错误：无法读取文本文件：{exc}", file=sys.stderr)
+            return 2
+        except Exception as exc:  # noqa: BLE001 - CLI 兜底：不向用户抛 traceback
+            print(f"错误：重建失败：{exc}", file=sys.stderr)
+            return 1
+        if ok:
+            print("输出:", out)
+            return 0
+        print("错误：文本没有有效内容，未生成 EPUB", file=sys.stderr)
+        return 1
 
     # 3) 常规 PDF 转换
     if not args.input:

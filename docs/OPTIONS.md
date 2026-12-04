@@ -11,7 +11,7 @@
 | `ocr_engine` | str | `""` | 扫描版视觉 OCR 通道：`""` / `rapidocr` / `hunyuan` / `deepseek`（编排 pop） |
 | `force_ocr` | bool | `False` | 强制走扫描版路径（编排 pop） |
 | `include_refs` | bool | `True` | 是否追加「参考文献」章（部分页转换时自动跳过；编排 pop） |
-| `max_pages` | int | `0` | 只处理前 N 页（编排层用于跳过参考文献；实际限页见 `page_start/page_end`） |
+| `max_pages` | int | `0` | 只处理前 N 页（编排层用于跳过参考文献；实际限页见 `page_start/page_end`）。CLI 的 `--pages` 与 `--max-pages` 不能同时给（参数错误） |
 | `page_start` / `page_end` | int | `None` | 0-based 起止页（含端点），传给 MinerU / VLM / OXR |
 | `oxr_fallback` | bool | `True` | OXR 无结果时是否回退 MinerU |
 | `llm` | bool | `False` | 启用 DeepSeek 精修（编排 pop） |
@@ -43,6 +43,7 @@
 | `mineru_formula` | bool | `False` | 解析公式（`-f`） |
 | `mineru_table` | bool | `False` | 解析表格（`-t`） |
 | `mineru_device` | str | `None` | 仅 `cuda`/`cpu` 时设置 `MINERU_DEVICE` |
+| `mineru_timeout` | float | `3600` | MinerU 子进程超时秒数（超时终止并报错；`MINERU_TIMEOUT` 可覆盖） |
 | `mineru_out_root` | str | `<cache>/ocr/_mineru_out` | MinerU 输出根目录 |
 | `mineru_cache_dir` | str | 同 `mineru_out_root` | 输出/缓存根 |
 | `mineru_v2_bbox_normalized` | bool | `True` | `content_list_v2` 的 1000×1000 归一化 bbox 换算 |
@@ -50,7 +51,7 @@
 | `mineru_recover_captions` | bool | `True` | 整页 OCR 回填被吞掉/错配的图注 |
 | `mineru_cross_spread` | bool | `False` | 跨页展开页对检测 + 合成（仅确属跨缝横幅的书开启） |
 
-环境变量：`MINERU_VENV`、`MINERU_EXE`、`MINERU_PYTHON`、`MINERU_TMP_DIR`、`MINERU_DEVICE`。
+环境变量：`MINERU_VENV`、`MINERU_EXE`、`MINERU_PYTHON`、`MINERU_TMP_DIR`、`MINERU_DEVICE`、`MINERU_TIMEOUT`。
 
 ## 4. VLM / Hybrid（`vlm_engine`，内部仍先跑 MinerU）
 

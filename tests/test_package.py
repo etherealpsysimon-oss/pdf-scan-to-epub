@@ -46,3 +46,18 @@ def test_build_book_name():
     assert build_book_name('a/b:c*?"<>|') == "a_b_c"
     assert build_book_name("") == "book"
     assert build_book_name("  书名. ") == "书名"
+
+
+def test_version_matches_pyproject():
+    """`__version__` 与 pyproject.toml 必须同步（避免发布版本号漂移）。"""
+    import os
+    import re
+
+    import pdfscan2epub
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "pyproject.toml"), "r", encoding="utf-8") as f:
+        content = f.read()
+    match = re.search(r'^version = "([^"]+)"', content, re.M)
+    assert match, "pyproject.toml 中未找到 version"
+    assert match.group(1) == pdfscan2epub.__version__

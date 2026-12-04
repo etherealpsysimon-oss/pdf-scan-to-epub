@@ -231,6 +231,7 @@ ok = convert_pdf_to_epub(
 | `--cache-dir` | 见上文 | 缓存根目录 |
 | `--mineru-venv` | 环境变量 | MinerU 所在 venv |
 | `--mineru-backend` | `pipeline` | `pipeline` / `hybrid-engine` / `vlm-engine` |
+| `--mineru-timeout` | `3600` | MinerU 子进程超时秒数（超时终止并报错，防挂死） |
 | `--mineru-api-url` | 空 | 远程 MinerU FastAPI 地址（云 GPU） |
 | `--oxr-api-base` / `--oxr-api-key` | 环境变量 | OXR 后端配置 |
 | `--hunyuan-mode` / `--hunyuan-endpoint` | `deepseek` / 空 | 视觉 LLM 通道配置 |

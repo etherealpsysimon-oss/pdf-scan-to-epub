@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pdf-scan-to-epub"
-version = "1.0.2"
+version = "1.0.3"
 description = "扫描版/文字版 PDF → 高质量 EPUB：MinerU 版面解析 + 章节重建 + 规范 EPUB 组装"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -47,7 +47,7 @@ llm = ["openai>=1.30"]
 paddle = ["paddlepaddle", "paddlex", "ultralytics"]
 # 本地 HunyuanOCR 权重推理（需 CUDA，≥8GB 显存）
 vision-local = ["torch", "transformers>=4.40"]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "build>=1.2", "twine>=5"]
 
 [project.scripts]
 pdf2epub = "pdfscan2epub.cli:main"

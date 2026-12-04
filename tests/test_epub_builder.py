@@ -56,6 +56,38 @@ def test_build_epub_split_large_chapter(tmp_path):
         assert len(xhtml) >= 2
 
 
+def test_duplicate_heading_anchors_are_unique(tmp_path):
+    """同一章内两个同名标题必须得到不同 id（旧实现会生成重复 id）。"""
+    import re
+
+    chapters = [[
+        {"type": "h1", "text": "第一章"},
+        {"type": "p", "text": "正文"},
+        {"type": "h2", "text": "本章小结"},
+        {"type": "p", "text": "小结一"},
+        {"type": "h2", "text": "本章小结"},
+        {"type": "p", "text": "小结二"},
+    ]]
+    out = tmp_path / "dup_anchor.epub"
+    assert build_epub("重复标题书", chapters, str(out))
+    with zipfile.ZipFile(out) as z:
+        ids = []
+        for name in z.namelist():
+            if name.endswith((".xhtml", ".html")):
+                ids += re.findall(r'id="(sec-[^"]+)"', z.read(name).decode("utf-8", "replace"))
+    assert ids, "未生成任何标题锚点"
+    assert len(ids) == len(set(ids)), f"存在重复 id: {ids}"
+    assert any(i.endswith("-2") for i in ids)
+
+
+def test_atomic_write_leaves_no_tmp_file(tmp_path):
+    out = tmp_path / "atomic.epub"
+    assert build_epub("原子写", [[{"type": "h1", "text": "章"}, {"type": "p", "text": "文"}]],
+                      str(out))
+    assert out.exists()
+    assert not (tmp_path / "atomic.epub.tmp").exists()
+
+
 def test_split_chapter_blocks():
     from pdfscan2epub.epub_builder import split_chapter_blocks
 

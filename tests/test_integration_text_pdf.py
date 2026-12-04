@@ -71,3 +71,44 @@ def test_convert_from_full_text(tmp_path):
     out = tmp_path / "full.epub"
     assert convert_from_full_text(str(txt), str(out), book_name="Full Text Book")
     assert out.exists() and out.stat().st_size > 1000
+
+
+def test_text_pdf_skips_layout_engine(tmp_path, monkeypatch):
+    """文字版 PDF 默认不应调用版面引擎（MinerU/OXR）。"""
+    import pdfscan2epub.mineru_engine as mineru_engine
+    from pdfscan2epub import convert_pdf_to_epub
+
+    called = {"v": False}
+
+    def _probe(*_args, **_kwargs):
+        called["v"] = True
+        return []
+
+    monkeypatch.setattr(mineru_engine, "mineru_to_blocks", _probe)
+    pdf = tmp_path / "text.pdf"
+    _make_pdf(pdf)
+    out = tmp_path / "text.epub"
+    assert convert_pdf_to_epub(str(pdf), str(out), book_name="Text Book")
+    assert out.exists()
+    assert called["v"] is False, "文字版 PDF 不应启动版面引擎"
+
+
+def test_text_pdf_with_explicit_engine_still_uses_engine(tmp_path, monkeypatch):
+    """显式 --layout-engine 时仍应调用引擎（尊重用户选择）。"""
+    import pdfscan2epub.mineru_engine as mineru_engine
+    from pdfscan2epub import convert_pdf_to_epub
+
+    called = {"v": False}
+
+    def _probe(*_args, **_kwargs):
+        called["v"] = True
+        return []
+
+    monkeypatch.setattr(mineru_engine, "mineru_to_blocks", _probe)
+    pdf = tmp_path / "text2.pdf"
+    _make_pdf(pdf)
+    out = tmp_path / "text2.epub"
+    # 引擎返回空 → 仍回落文字版路径，但调用发生
+    assert convert_pdf_to_epub(str(pdf), str(out), book_name="Text Book",
+                               options={"layout_engine": "mineru"})
+    assert called["v"] is True
