@@ -1,0 +1,36 @@
+{
+  "task_id": "contract-fixture",
+  "outputs": {
+    "json": {
+      "pages": [
+        {
+          "page_num": 0,
+          "page_size": {"w": 1500, "h": 2000},
+          "blocks": [
+            {"idx": 0, "type": "title", "content": "学习目标", "bbox": [100, 20, 400, 60]},
+            {"idx": 1, "type": "title", "content": "第1章 绪论", "bbox": [100, 150, 900, 230]},
+            {"idx": 2, "type": "text", "content": "这是第一段正文，用于验证契约。", "bbox": [100, 260, 1400, 340]},
+            {"idx": 3, "type": "text", "content": "12", "bbox": [1400, 1900, 1450, 1940]},
+            {"idx": 4, "type": "picture", "content": "![](http://example.com/img1.png)", "bbox": [100, 360, 800, 900]},
+            {"idx": 5, "type": "caption", "content": "图1-1 示例图", "bbox": [100, 910, 700, 960]},
+            {"idx": 6, "type": "table", "format": "html",
+             "content": "<table><tr><th>列A</th><th>列B</th></tr><tr><td>1</td><td>2</td></tr></table>",
+             "bbox": [100, 1000, 1400, 1300]},
+            {"idx": 7, "type": "formula", "content": "E = mc^2", "bbox": [100, 1400, 500, 1450]},
+            {"idx": 8, "type": "footnote", "content": "注：这是一个脚注。", "bbox": [100, 1800, 1400, 1850]}
+          ]
+        },
+        {
+          "page_num": 1,
+          "page_size": {"w": 1500, "h": 2000},
+          "blocks": [
+            {"idx": 0, "type": "title", "content": "学习目标", "bbox": [100, 20, 400, 60]},
+            {"idx": 1, "type": "title", "content": "1.1 研究背景", "bbox": [100, 150, 900, 210]},
+            {"idx": 2, "type": "text", "content": "第二页正文，继续验证 OXR 结果解析。", "bbox": [100, 240, 1400, 320]}
+          ]
+        }
+      ]
+    },
+    "markdown": "# 第1章 绪论\n\n这是第一段正文，用于验证契约。"
+  }
+}

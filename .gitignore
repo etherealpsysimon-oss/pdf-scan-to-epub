@@ -55,3 +55,6 @@ logs/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 转换质量报告（sidecar）
+*.report.json

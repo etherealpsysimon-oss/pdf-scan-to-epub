@@ -69,6 +69,51 @@ def test_doctor_json():
     assert "dependencies" in data
 
 
+def _make_text_pdf(path):
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "Chapter 1 CLI", fontsize=18)
+    for i in range(10):
+        page.insert_text((72, 130 + i * 16), f"Line {i + 1}: hello world text.", fontsize=10)
+    doc.save(str(path))
+    doc.close()
+
+
+def test_quality_report_sidecar(tmp_path):
+    import json
+
+    pdf = tmp_path / "book.pdf"
+    _make_text_pdf(pdf)
+    out = tmp_path / "book.epub"
+    proc = _run(str(pdf), "-o", str(out), "--max-pages", "2")
+    assert proc.returncode == 0, proc.stderr
+    report_path = str(out) + ".report.json"
+    assert os.path.exists(report_path)
+    with open(report_path, "r", encoding="utf-8") as f:
+        report = json.load(f)
+    assert report["status"] in ("ok", "warnings")
+    assert report["epub"]["chapters"] >= 1
+    assert "质量报告" in proc.stdout
+
+
+def test_custom_report_path_and_no_report(tmp_path):
+    pdf = tmp_path / "book2.pdf"
+    _make_text_pdf(pdf)
+    out = tmp_path / "custom.epub"
+    report = tmp_path / "custom-report.json"
+    proc = _run(str(pdf), "-o", str(out), "--max-pages", "2",
+                "--report", str(report))
+    assert proc.returncode == 0, proc.stderr
+    assert report.exists()
+
+    out2 = tmp_path / "noreport.epub"
+    proc = _run(str(pdf), "-o", str(out2), "--max-pages", "2", "--no-report")
+    assert proc.returncode == 0, proc.stderr
+    assert not os.path.exists(str(out2) + ".report.json")
+
+
 def test_from_chapters_failure_does_not_print_output(tmp_path):
     """空章节 JSON 应返回 1，且不能打印“输出:”（此前会误报成功路径）。"""
     empty = tmp_path / "empty.json"

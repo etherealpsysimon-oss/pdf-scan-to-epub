@@ -43,6 +43,7 @@ OCR/版面结果按书缓存，重复导出秒回。
 - [快速开始](#快速开始)
 - [引擎矩阵](#引擎矩阵)
 - [常用选项](#常用选项)
+- [质量报告与 strict 门禁](#质量报告与-strict-门禁)
 - [输出的 EPUB 长什么样](#输出的-epub-长什么样)
 - [缓存与性能](#缓存与性能)
 - [已知限制](#已知限制)
@@ -255,6 +256,22 @@ ok = convert_pdf_to_epub(
 
 完整 CLI 参数见 `pdf2epub --help`；options 全表见 [docs/OPTIONS.md](docs/OPTIONS.md)。
 
+## 质量报告与 strict 门禁
+
+每次转换默认生成 `<输出>.epub.report.json`：结构自检（OPF/spine/nav/目录锚点/图片引用/
+重复 id/空章节等）+ 转换元信息（引擎、扫描页占比、耗时、是否回退）。CLI 结束会打印摘要。
+
+```bash
+pdf2epub book.pdf -o book.epub                    # → book.epub.report.json
+pdf2epub book.pdf -o book.epub --report my.json   # 自定义报告路径
+pdf2epub book.pdf -o book.epub --no-report        # 关闭报告
+pdf2epub book.pdf -o book.epub --strict           # 报告有 warnings/errors 即判定失败（EPUB 保留）
+```
+
+Web UI 转换完成后会显示「质量报告：N 章 / M 目录项 / K 条提示」，可点开查看完整 JSON。
+CI 还会用官方 EPUBCheck 校验生成的 EPUB；结构质量基准脚本见
+[docs/QUALITY.md](docs/QUALITY.md)（`python scripts/benchmark.py --synthetic`）。
+
 ## 引擎矩阵
 
 ### 版面-内容解析（`--layout-engine`）
@@ -366,6 +383,7 @@ pdfscan2epub/
 ├── cli.py               # pdf2epub 命令行
 ├── paths.py             # 缓存目录等路径锚点
 ├── doctor.py            # 环境自检（依赖/MinerU/硬件/可选 API）
+├── quality.py           # EPUB 结构检查 / 质量报告（sidecar JSON）
 ├── pdf_processor.py     # 编排层：判定 / 元数据 / 封面 / 引擎调度 / 参考文献
 ├── mineru_engine.py     # MinerU 子进程调用 + 块适配
 ├── oxr_ocr.py           # 可选 OXR HTTP API 后端
@@ -384,6 +402,9 @@ pdfscan2epub/
 ├── paddlex_layout.py    # 已弃用的 PP-DocLayoutV3 路径
 ├── monitoring.py        # 轻量 token 指标
 └── web/                 # Flask Web UI + 前端页面
+
+scripts/benchmark.py     # 结构质量基准（合成/真实语料）
+docs/QUALITY.md          # 质量报告 / EPUBCheck / 基准说明
 ```
 
 ## 开发与测试

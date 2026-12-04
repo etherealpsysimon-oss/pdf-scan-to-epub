@@ -36,6 +36,10 @@
   .env-banner.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
   .env-banner.warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
   .env-banner a { color: inherit; text-decoration: underline; }
+  .report-link {
+    display: block; margin-top: 8px; text-align: center;
+    color: var(--muted); font-size: .85rem;
+  }
   h1 {
     font-size: 1.5rem;
     text-align: center;
@@ -195,6 +199,7 @@
     <!-- 结果 -->
     <div class="result" id="result">
       <a class="download" id="download" href="#">⬇ 下载 EPUB</a>
+      <a class="report-link" id="report-link" href="#" target="_blank" hidden>查看质量报告</a>
     </div>
   </div>
 </div>
@@ -386,6 +391,17 @@ function finish(d) {
   const res = document.getElementById("result");
   res.classList.add("active");
   document.getElementById("download").href = "/api/download/" + d.task_id;
+  const reportLink = document.getElementById("report-link");
+  if (d.report_available && d.report_summary) {
+    const rs = d.report_summary;
+    const warn = (rs.warnings || 0) + (rs.errors || 0);
+    reportLink.href = "/api/report/" + d.task_id;
+    reportLink.textContent = "质量报告：" + (rs.chapters || 0) + " 章 / "
+      + (rs.toc_entries || 0) + " 目录项" + (warn ? "（" + warn + " 条提示）" : "（无提示）");
+    reportLink.hidden = false;
+  } else {
+    reportLink.hidden = true;
+  }
   resetStart();
 }
 

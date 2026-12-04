@@ -85,9 +85,25 @@ Add `[textpdf]` (PyMuPDF) for the best text-layer quality (bookmarks/outline).
 | Web UI (with capability banner / OXR setup hint) | `pip install -e ".[web]"` |
 | Local OCR helpers (metadata/TOC/captions) | `pip install -e ".[ocr]"` |
 
+## Quality report & strict gate
+
+Every conversion writes a structural quality report to `<output>.epub.report.json`
+(OPF/spine/nav, TOC anchors, image references, duplicate ids, empty chapters, plus engine /
+scan ratio / elapsed time). The CLI prints a summary and the Web UI links the full report.
+
+```bash
+pdf2epub book.pdf -o book.epub                    # writes book.epub.report.json
+pdf2epub book.pdf -o book.epub --strict           # fail when warnings/errors exist (EPUB kept)
+pdf2epub book.pdf -o book.epub --no-report        # disable the report
+python scripts/benchmark.py --synthetic           # structural benchmark (see docs/QUALITY.md)
+```
+
+CI also runs the official EPUBCheck on generated EPUBs (`pytest -m epubcheck` in a Java job).
+
 ## Documentation
 
 - [Options reference](https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/blob/main/docs/OPTIONS.md)
+- [Quality report / EPUBCheck / benchmark](https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/blob/main/docs/QUALITY.md)
 - [Engines (OXR / MinerU / VLM)](https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/blob/main/docs/ENGINES.md)
 - [Architecture](https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/blob/main/docs/ARCHITECTURE.md)
 - [FAQ](https://github.com/etherealpsysimon-oss/pdf-scan-to-epub/blob/main/docs/FAQ.md)

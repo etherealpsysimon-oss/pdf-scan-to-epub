@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -135,6 +136,23 @@ def create_app() -> Flask:
                     t["percent"] = 100.0
                     t["stage"] = "build"
                     t["message"] = "转换完成"
+                    # 附带质量报告摘要（报告由转换流程写 sidecar JSON）
+                    rp = out_path + ".report.json"
+                    if os.path.exists(rp):
+                        try:
+                            with open(rp, "r", encoding="utf-8") as f:
+                                rep = json.load(f)
+                            ep = rep.get("epub") or {}
+                            t["report_available"] = True
+                            t["report_summary"] = {
+                                "status": rep.get("status"),
+                                "chapters": ep.get("chapters", 0),
+                                "toc_entries": ep.get("toc_entries", 0),
+                                "warnings": len(rep.get("warnings") or []),
+                                "errors": len(rep.get("errors") or []),
+                            }
+                        except Exception:  # noqa: BLE001 - 报告读取失败不影响任务
+                            pass
                 else:
                     t["status"] = "error"
                     t["error"] = "转换失败（无有效内容）"
@@ -246,6 +264,23 @@ def create_app() -> Flask:
             return jsonify({"error": "结果未就绪"}), 404
         download_name = (t.get("book_name") or "output") + ".epub"
         return send_file(t["result"], as_attachment=True, download_name=download_name)
+
+    @app.get("/api/report/<task_id>")
+    def task_report(task_id: str):
+        """返回该任务的质量报告 JSON（转换流程写出的 sidecar 文件）。"""
+        with lock:
+            t = tasks.get(task_id)
+        out_path = (t or {}).get("result")
+        if not out_path:
+            return jsonify({"error": "任务不存在或未完成"}), 404
+        rp = out_path + ".report.json"
+        if not os.path.exists(rp):
+            return jsonify({"error": "质量报告不存在"}), 404
+        try:
+            with open(rp, "r", encoding="utf-8") as f:
+                return jsonify(json.load(f))
+        except Exception as exc:  # noqa: BLE001
+            return jsonify({"error": f"报告读取失败：{exc}"}), 500
 
     @app.errorhandler(413)
     def too_large(_err):

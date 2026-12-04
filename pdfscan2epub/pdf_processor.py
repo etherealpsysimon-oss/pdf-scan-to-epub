@@ -1480,6 +1480,8 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
         force_ocr: 强制走 OCR 路径（文字版也 OCR）
     """
     options = dict(options or {})
+    _t_start = time.time()
+    _engine_fallback = False
     def _emit(stage, current, total, message=""):
         if progress_callback:
             try:
@@ -1606,6 +1608,7 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
         if blocks_list:
             print(f"  [PDF] OXR 重建拆出 {len(blocks_list)} 个章节")
         elif options.get("oxr_fallback", True):
+            _engine_fallback = True
             print("  [PDF] OXR 无结果 → 回退 MinerU 引擎（备选）"
                   "（可用 oxr_fallback=False 关闭回退）...")
             try:
@@ -1715,6 +1718,29 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
 
     _emit("build", 0, 1, "构建 EPUB")
     ok = _build(book_name, blocks_list, out_path, options)
+    # ---- 质量报告 + 可选 strict 门禁 ----
+    if ok and options.get("report", True) is not False:
+        try:
+            from .quality import (build_conversion_report, format_summary,
+                                  report_path_for, write_report)
+            report = build_conversion_report(file_path, out_path, conversion={
+                "engine": _engine,
+                "engine_fallback": _engine_fallback,
+                "scan_ratio": round(float(scan_ratio or 0.0), 3),
+                "text_chars": int(text_chars or 0),
+                "chapters": len(blocks_list or []),
+                "elapsed_s": round(time.time() - _t_start, 1),
+                "layout_engine_option": options.get("layout_engine") or "auto",
+            })
+            rp = options.get("report_path") or report_path_for(out_path)
+            write_report(rp, report)
+            print(format_summary(report, rp))
+            if options.get("strict") and report.get("status") != "ok":
+                print("  [质量门禁] strict 模式：报告存在错误/警告，转换判定失败"
+                      "（EPUB 已保留，便于查看报告）")
+                ok = False
+        except Exception as _qe:  # noqa: BLE001 - 报告失败不影响已生成的 EPUB
+            print(f"  [质量报告] 生成失败（跳过）: {_qe}")
     _emit("done" if ok else "error", 1, 1, "转换完成" if ok else "构建失败")
     return ok
 

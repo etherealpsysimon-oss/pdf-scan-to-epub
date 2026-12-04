@@ -101,6 +101,11 @@ def _build_parser() -> argparse.ArgumentParser:
     g5.add_argument("--pages", default="",
                     help="页范围 START-END（0-based，含端点），如 0-19")
     g5.add_argument("--split-chars", type=int, default=22000, help="大章拆分阈值（字符数）")
+    g5.add_argument("--report", default="",
+                    help="质量报告 JSON 路径（默认：<输出>.epub.report.json）")
+    g5.add_argument("--strict", action="store_true",
+                    help="质量门禁：报告中存在错误/警告时判定转换失败（EPUB 保留）")
+    g5.add_argument("--no-report", action="store_true", help="不生成质量报告")
     g5.add_argument("--cache-dir", default="",
                     help="缓存根目录（等价于环境变量 PDF2EPUB_CACHE_DIR）")
     g5.add_argument("--from-chapters-json", default="",
@@ -203,6 +208,12 @@ def _build_options(args: argparse.Namespace) -> dict:
     if start is not None:
         opts["page_start"] = int(start)
         opts["page_end"] = int(end)
+    if getattr(args, "strict", False):
+        opts["strict"] = True
+    if getattr(args, "report", ""):
+        opts["report_path"] = os.path.abspath(args.report)
+    if getattr(args, "no_report", False):
+        opts["report"] = False
     return opts
 
 
@@ -311,6 +322,10 @@ def main(argv=None) -> int:
                              author=args.author or None, options=opts,
                              progress_callback=_progress_printer(args.quiet))
     print("输出:", out)
+    if ok and opts.get("report", True) is not False:
+        rp = opts.get("report_path") or out + ".report.json"
+        if os.path.exists(rp):
+            print("质量报告:", rp)
     return 0 if ok else 1
 
 

@@ -2,6 +2,37 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.4.0] - 2026-12-04
+
+### Added
+
+- **转换质量报告**（默认生成 `<输出>.epub.report.json`）：
+  - 结构自检：mimetype / container / OPF / spine / nav / NCX、manifest 文件与 spine 引用、
+    XHTML 重复 id、目录锚点、图片引用、空章节、文本量、图片数、EPUB 体积；
+  - 转换元信息：引擎、扫描页占比、章节数、耗时、是否回退 OXR→MinerU；
+  - CLI `--report PATH` / `--no-report` / `--strict`（报告有 warnings/errors 时判定失败，
+    EPUB 保留供排查）；转换结束打印质量摘要与报告路径。
+  - Web UI 转换完成后显示「N 章 / M 目录项 / K 条提示」，可打开 `/api/report/<task_id>`
+    查看完整 JSON。
+- **EPUBCheck CI 规范校验**：新增 `epubcheck` job（Temurin Java 17 + 官方 EPUBCheck 5.1.0），
+  以 `pytest -m epubcheck` 校验生成的 EPUB；本地无 Java 时自动跳过。
+- **OXR 契约测试**（不访问网络）：result 解析（标准 / JSON 字符串 / pages 兼容结构）、
+  `pages_to_blocks` 映射（标题、正文、图片、表格、公式、脚注、图注绑定、跨页页眉与页码过滤、
+  页范围）、标题级别/表格/图片 URL 启发式、缓存键失效；fixture：
+  `tests/fixtures/oxr_pages.json`。
+- **结构质量基准脚本** `scripts/benchmark.py` + **docs/QUALITY.md**：
+  合成或真实语料批量转换，汇总章节/目录/图片/文本量/空章/缺图/warnings/耗时，
+  可选 EPUBCheck；扫描版会自动检测 OXR/MinerU 是否可用。
+
+### Changed
+
+- 转换流程在构建成功后统一生成质量报告；报告生成失败不影响已生成的 EPUB。
+- README/英语 README 补充质量报告、strict 门禁与基准用法入口。
+
+### Tests
+
+- 新增质量检查/报告 roundtrip、OXR 契约、CLI 报告路径与 `--no-report`、Web 报告路由测试。
+
 ## [1.3.0] - 2026-12-04
 
 ### Added

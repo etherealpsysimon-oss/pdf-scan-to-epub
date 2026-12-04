@@ -47,3 +47,9 @@ def test_index_page(client):
     body = resp.data.decode("utf-8", "replace")
     assert "PDF" in body
     assert "env-banner" in body
+    assert "report-link" in body
+
+
+def test_report_unknown_task(client):
+    resp = client.get("/api/report/no-such-task")
+    assert resp.status_code == 404
