@@ -23,6 +23,9 @@ pdf2epub doctor --json     # 机器可读
 
 ## 1. MinerU（本地引擎 / OXR 失败回退）
 
+**推荐场景**：有本地算力（CPU 即可，GPU 更快）、希望完全离线/免费/可缓存。
+没有本地算力时优先用上面的 OXR 远程路线（见本节末尾的自适应默认）。
+
 MinerU 是开源版面解析工具，负责把 PDF 页还原成带类型的块（标题/段落/图片/图注/表格）。
 
 ### 安装（推荐独立 venv）
@@ -65,13 +68,18 @@ Linux/macOS 把 `Scripts` 换成 `bin`。
   可用 `--mineru-timeout 秒` 或环境变量 `MINERU_TIMEOUT` 调整。
 - **模型下载失败**：MinerU 支持 HuggingFace/ModelScope 源；按其文档配置镜像后重试。
 
-## 2. OXR HTTP API（配置后优先的主路线）
+## 2. OXR HTTP API（无本地算力时的推荐路线）
 
-`--layout-engine oxr` 会把整本 PDF 上传到指定的 OXR 服务，异步解析后取回块结果。
+**推荐场景**：没有 GPU / 不想装 MinerU / 希望扫描版**保留文本层**（可选词、做笔记）。
+OXR 会把整本 PDF 上传到指定服务，异步解析后取回带 bbox 的块结果——**输出仍是文本 EPUB**，
+不是图片版。获取免费 API 或自建方式见
+[SoMark OXR 文档](https://docs.somark.cn/en/open-source-tools/oxr#oxr-free-api)。
 
 ```bash
 export OXR_API_BASE=http://127.0.0.1:8000/api/v1
 export OXR_API_KEY=dummy
+pdf2epub book.pdf -o book.epub        # 配置后未指定引擎时自动 OXR 优先
+# 或显式：
 pdf2epub book.pdf -o book.epub --layout-engine oxr
 ```
 
@@ -81,6 +89,7 @@ pdf2epub book.pdf -o book.epub --layout-engine oxr
 - 失败默认回退 MinerU；`--no-oxr-fallback` 可改为快速失败。
 - 页范围是"整本提交后过滤"，大书等待时间较长（`OXR_TIMEOUT` 默认 1800s）。
 - 缓存：`<缓存>/ocr/<书名>.oxr/`（result.json + imgs/）。
+- 纯图片 EPUB 本项目不提供：没有文本层就无法选词/做笔记，与转换目的冲突。
 
 ## 3. VLM / Hybrid（可选，需要 LLM Key）
 

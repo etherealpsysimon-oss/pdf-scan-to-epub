@@ -4,7 +4,8 @@
 
 1. **这台电脑能不能跑当前这套工具？**（Python/依赖/内存/磁盘/GPU/MinerU 是否存在）
 2. **需要用户提供 AI 大模型 API 吗？**（基础转换不需要；哪些增强功能需要、当前是否已配置）
-3. **最小可用的安装是什么？**（文字版：基础依赖即可；扫描版：本地 MinerU 或 OXR 远程服务）
+3. **最小可用的安装是什么？**（文字版：基础依赖即可；扫描版：**推荐 OXR 远程（保留文本层）**
+   或本地 MinerU；纯图片 EPUB 不做——没有文本层就无法选词/做笔记，与转换目的冲突）
 
 本模块只依赖标准库；所有对第三方包/子进程的检查都是**惰性、带超时、失败不抛异常**，
 因此可在任何环境安全运行（也用于 Web ``/api/health`` 的扩展）。
@@ -23,6 +24,8 @@ from importlib.util import find_spec
 APP_MIN_RAM_GB = 4.0      # MinerU pipeline 后端约 4GB 内存可跑
 APP_MIN_DISK_GB = 5.0     # 模型 + 缓存 + 产物建议预留
 MINERU_MODEL_HINT = "首次运行 MinerU 会自动下载模型（约 1–2 GB，需要联网）"
+#: OXR 文档（获取免费 API / 自建服务）
+OXR_DOCS_URL = "https://docs.somark.cn/en/open-source-tools/oxr#oxr-free-api"
 
 
 # ============================================================
@@ -164,14 +167,26 @@ def _deepseek_status() -> dict:
     }
 
 
-def _oxr_status() -> dict:
+def _oxr_status(probe: bool = False) -> dict:
+    """OXR 远程解析后端配置状态；probe=True 时额外探测服务是否可达。"""
     base = os.environ.get("OXR_API_BASE", "").strip()
-    return {
+    status = {
         "configured": bool(base and base.startswith(("http://", "https://"))),
         "api_base": base or None,
         "api_key_present": bool(os.environ.get("OXR_API_KEY", "").strip()),
         "requests_installed": _module_available("requests"),
+        "docs_url": OXR_DOCS_URL,
+        "reachable": None,
     }
+    if probe and status["configured"]:
+        try:
+            import requests
+            # 只要服务有 HTTP 响应（含 401/404）就算"可达"，不关心具体业务端点
+            resp = requests.get(status["api_base"], timeout=6, allow_redirects=True)
+            status["reachable"] = resp.status_code < 500
+        except Exception:  # noqa: BLE001
+            status["reachable"] = False
+    return status
 
 
 def _grobid_status(probe: bool = False) -> dict:
@@ -225,7 +240,7 @@ def collect_report(probe: bool = False) -> dict:
 
     mineru = _mineru_info()
     deepseek = _deepseek_status()
-    oxr = _oxr_status()
+    oxr = _oxr_status(probe=probe)
 
     disk_free = _disk_free_gb(str(paths.CACHE_ROOT))
     ram = _ram_gb()
@@ -250,8 +265,15 @@ def collect_report(probe: bool = False) -> dict:
             "文字版 PDF 至少需要 EbookLib + (PyMuPDF 或 pdfplumber)：`pip install -e .`")
     if not scan_local_ok and not scan_remote_ok:
         recommendations.append(
-            "扫描版 PDF 当前不可用：安装 MinerU（见 docs/ENGINES.md）或配置 OXR_API_BASE；"
-            "运行 `pdf2epub doctor` 查看本机建议")
+            "扫描版推荐用 OXR（保留文本层、质量高、无需本地算力/GPU）："
+            f"设置 OXR_API_BASE 后重跑（获取方式见 {OXR_DOCS_URL}）；"
+            "或安装 MinerU 本地引擎")
+    elif not scan_local_ok and scan_remote_ok:
+        recommendations.append(
+            "扫描版将走 OXR 远程后端（保留文本层）；整本 PDF 会上传，请确认服务可信、数据合规")
+    if not scan_local_ok and not scan_remote_ok:
+        recommendations.append(
+            "注意：扫描版必须有文本层引擎（OXR/MinerU）；纯图片 EPUB 无法选词/做笔记，本项目不提供")
     if scan_local_ok:
         if ram is not None and ram < APP_MIN_RAM_GB:
             warnings.append(
@@ -358,9 +380,17 @@ def format_report(report: dict) -> str:
         lines.append("       然后设置 MINERU_VENV=D:/tools/mineru-venv（或把 mineru 加入 PATH）")
     oxr = eng["oxr"]
     if oxr["configured"]:
-        lines.append(f"  [OK] OXR：{oxr['api_base']}（扫描版远程后端；整本 PDF 会上传）")
+        reach = ""
+        if oxr.get("reachable") is True:
+            reach = "，探测可达"
+        elif oxr.get("reachable") is False:
+            reach = "，探测不可达（请检查网络/服务）"
+        lines.append(f"  [OK] OXR：{oxr['api_base']}"
+                     f"（扫描版推荐后端，文本层保留；整本 PDF 会上传{reach}）")
     else:
-        lines.append("  [--] OXR：未配置（可选；配置 OXR_API_BASE 后扫描版可走远程）")
+        lines.append("  [--] OXR：未配置（扫描版推荐：无需本地算力/GPU；"
+                     "设置 OXR_API_BASE 后自动优先使用）")
+        lines.append(f"       获取/自建方式见 {oxr.get('docs_url', '')}")
     ds = report["optional_services"]["deepseek"]
     if ds["keys_present"]:
         lines.append(f"  [OK] DeepSeek：已配置 {', '.join(ds['key_env_names'])}"
@@ -371,8 +401,8 @@ def format_report(report: dict) -> str:
     lines += ["", "能力判定:"]
     lines.append(f"  {_mark(caps['text_pdf'])} 文字版 PDF → EPUB（基础安装即可，无需 MinerU/API）")
     lines.append(f"  {_mark(caps['scan_pdf_local_mineru'], optional=True)} 扫描版 PDF（本地 MinerU）")
-    lines.append(f"  {_mark(caps['scan_pdf_remote_oxr'], optional=True)} 扫描版 PDF（OXR 远程）")
-    lines.append("        扫描版需要以上两种引擎之一；都没有时会提前提示，不会跑一半才失败。")
+    lines.append(f"  {_mark(caps['scan_pdf_remote_oxr'], optional=True)} 扫描版 PDF（OXR 远程，推荐：无本地算力也能用）")
+    lines.append("        扫描版必须有以上两种文本层引擎之一（纯图片 EPUB 无法选词/做笔记，不做）。")
     lines.append(f"  {_mark(caps['llm_polish_or_vision'], optional=True)} LLM 精修 / 视觉 OCR（可选）")
     lines.append(f"  {_mark(caps['web_ui'], optional=True)} Web UI（可选）")
 
@@ -383,7 +413,7 @@ def format_report(report: dict) -> str:
         lines += ["", "建议:"]
         lines += [f"  - {r}" for r in report["recommendations"]]
     lines += ["", "提示：`pdf2epub doctor --json` 输出机器可读报告；"
-                  "`--probe` 会额外探测 GROBID 网络（默认不联网）。"]
+                  "`--probe` 会额外探测 OXR/GROBID 网络（默认不联网）。"]
     return "\n".join(lines)
 
 
@@ -396,7 +426,7 @@ def main(argv=None) -> int:
         description="检查本机是否具备转换条件（依赖 / 内存 / 磁盘 / GPU / MinerU / 可选 API）")
     p.add_argument("--json", action="store_true", help="输出 JSON 报告")
     p.add_argument("--probe", action="store_true",
-                   help="额外探测 GROBID 等网络服务（默认不做网络请求）")
+                   help="额外探测 OXR / GROBID 网络服务（默认不做网络请求）")
     args = p.parse_args(argv)
 
     # 控制台编码兜底：Windows GBK 终端遇到个别字符时用 ? 替代而不是抛 UnicodeEncodeError

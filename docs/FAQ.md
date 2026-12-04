@@ -9,21 +9,26 @@
 **Q：我的电脑能跑 MinerU 吗？需要 GPU 吗？**
 先运行 `pdf2epub doctor`：它会检查内存/磁盘/GPU、MinerU 是否已装及版本，并给出结论。
 MinerU `pipeline` 后端约 4GB 内存可跑，**CPU 也能用**（较慢，整本 10–30 分钟）；GPU 是可选的加速项。
-没有本地算力时可以用 `--layout-engine oxr`（需要 `OXR_API_BASE`，整本 PDF 会离开本机）。
+没有本地算力时**推荐扫描版走 OXR**：保留文本层、质量高、无需本地模型/GPU
+（配置 `OXR_API_BASE`，获取方式见 [SoMark OXR 文档](https://docs.somark.cn/en/open-source-tools/oxr#oxr-free-api)；
+注意整本 PDF 会离开本机）。
 
 **Q：必须提供 AI 大模型 API Key 吗？**
-**不需要**。默认转换完全离线：文字版走原生文本，扫描版走本地 MinerU，不调用任何大模型。
+**不需要**。默认转换不调用任何大模型：文字版走原生文本，扫描版走本地 MinerU 或 OXR 解析服务。
 只有可选增强需要：`--llm` / `--ocr-engine deepseek` / `--layout-engine vlm|hybrid` 需要
-`DEEPSEEK_API_KEY`；`--layout-engine oxr` 需要 `OXR_API_BASE`；`--ocr-engine hunyuan` 需要自建服务/本地权重。
+`DEEPSEEK_API_KEY`；`--layout-engine oxr` 需要 `OXR_API_BASE`（不是 LLM Key）；
+`--ocr-engine hunyuan` 需要自建服务/本地权重。
 
 **Q：有没有轻量版？**
 有：**只转文字版 PDF 时，基础安装即可**（`pip install -e .`，不需要 MinerU、模型或 API）。
-扫描版目前必须有版面引擎（本地 MinerU 或远程 OXR）；纯图片回退 / RapidOCR 轻量扫描模式仍在规划中。
+扫描版没有"纯图片轻量版"：**EPUB 必须有文本层**（能选词/做笔记才有转换价值），
+所以只支持 **OXR 远程**（无本地算力时推荐）或 **本地 MinerU** 两种文本层引擎；
+只想纯阅读的话直接看 PDF 即可，无需转换。
 
 **Q：必须装 MinerU 吗？**
-扫描版默认用本地 MinerU（它是 OXR 未配置时的引擎、以及 OXR 失败时的回退），所以通常需要装。
-文字版 PDF 不需要；如果配置了 OXR 后端（`OXR_API_BASE`），扫描版可以只走 OXR，
-但 OXR 失败时没有本地回退。也可以显式用 `--layout-engine vlm`（需要 DeepSeek Key）。
+不一定。**没有本地算力/不想装 MinerU 时，推荐配置 OXR_API_BASE 走远程解析**（保留文本层）。
+本地 MinerU 适合有算力、希望离线/免费/可缓存的场景；它也是 OXR 未配置或失败时的回退。
+文字版 PDF 两者都不需要。
 
 **Q：默认到底用哪个引擎？**
 未传 `--layout-engine` 时自适应：**配置了 `OXR_API_BASE` → OXR 优先（准确但慢，失败回退 MinerU）；

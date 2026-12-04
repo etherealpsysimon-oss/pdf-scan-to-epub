@@ -103,19 +103,19 @@ OXR / DeepSeek 是否配置，并直接给出**当前可用的模式**与安装�
 | 能力 | 需要什么 |
 |---|---|
 | 文字版 PDF → EPUB | 基础依赖（`pip install -e .`），**无需 MinerU / API / GPU** |
-| 扫描版 PDF（本地） | MinerU（独立 venv + 1–2GB 模型；4GB+ 内存；GPU 可选，CPU 较慢） |
-| 扫描版 PDF（远程） | `OXR_API_BASE`（整本 PDF 会上传到该服务，注意隐私） |
+| 扫描版 PDF（OXR 远程，**推荐**） | `OXR_API_BASE`（保留文本层、质量高、无需本地算力；整本 PDF 会上传，注意隐私） |
+| 扫描版 PDF（本地 MinerU） | 有本地算力/GPU 时推荐：MinerU（独立 venv + 1–2GB 模型；4GB+ 内存；GPU 可选） |
 | LLM 精修 / 视觉 OCR | `DEEPSEEK_API_KEY`（可选，不配置也能正常转换） |
 | Web UI | `pip install -e ".[web]"` |
 
 ## 需要 AI 大模型 API 吗？
 
-**不需要**：默认转换（文字版走原生文本；扫描版走本地 MinerU）完全离线，
-不调用大模型、不需要任何 API Key。只有以下**可选增强**需要联网/Key：
+**不需要**：默认转换（文字版走原生文本；扫描版走本地 MinerU 或 OXR 解析服务）不调用大模型，
+不需要任何 LLM API Key。只有以下**可选增强**需要联网/Key：
 
 - `--llm`（DeepSeek 精修）：`DEEPSEEK_API_KEY`
 - `--ocr-engine deepseek`、`--layout-engine vlm` / `hybrid`：同上
-- `--layout-engine oxr`：`OXR_API_BASE`（OXR 解析服务；整本 PDF 会上传）
+- `--layout-engine oxr`：`OXR_API_BASE`（OXR 解析服务；**不是大模型**；整本 PDF 会上传）
 - `--ocr-engine hunyuan`：自建 vLLM/SGLang 或本地权重（≥8GB 显存）
 
 ## 最小安装（轻量版）
@@ -125,11 +125,12 @@ OXR / DeepSeek 是否配置，并直接给出**当前可用的模式**与安装�
 | 只转文字版 PDF | `pip install -e .` | 基础 Python 依赖（几十 MB 级），无模型 / 无 GPU / 无 API |
 | 加 Web UI | `pip install -e ".[web]"` | Flask |
 | 加本地 OCR 辅助（元数据/目录/图注回填） | `pip install -e ".[ocr]"` | onnxruntime + RapidOCR |
-| 扫描版（推荐质量） | 另装 MinerU 并设 `MINERU_VENV` | 1–2GB 模型、4GB+ 内存、整本 10–30 分钟 |
-| 扫描版（无本地算力） | 配 `OXR_API_BASE` | 需要外部服务（数据上传） |
+| **扫描版（无本地算力，推荐）** | 配 `OXR_API_BASE` | 需要外部服务（数据上传）；**文本层保留**，可选词/笔记 |
+| 扫描版（有本地算力） | 另装 MinerU 并设 `MINERU_VENV` | 1–2GB 模型、4GB+ 内存、整本 10–30 分钟 |
 
-> 扫描版目前**必须有版面引擎**（MinerU 或 OXR）：项目有意移除了低质量的手写坐标重排回退。
-> 纯图片回退 / RapidOCR 轻量扫描模式还在规划中（见 CHANGELOG/ROADMAP）。
+> **扫描版必须产出文本层**（能选词/做笔记才有转换价值）：因此只支持有 OCR/版面引擎的路线
+> （**OXR 远程** 或 **本地 MinerU**）。纯图片 EPUB 不做——没有文本层无法选词、搜索与标注；
+> 只想"读"的话直接看 PDF 即可，不需要转换。
 
 ## 安装
 
@@ -166,13 +167,17 @@ export MINERU_VENV=/opt/mineru-venv            # Linux/macOS
 `mineru --help` 自检。MinerU 由第三方维护，请遵循其自身许可证与模型条款。
 只用 OXR 后端时可以不装 MinerU（但 OXR 失败将没有本地回退）。
 
-### 3) 可选：配置 OXR（主路线，准确但慢）
+### 3) 可选：配置 OXR（**无本地算力时的推荐路线**）
 
 ```bash
 # .env 或环境变量；必须显式配置，工具不会内置任何第三方端点
 OXR_API_BASE=http://your-oxr-host:8000/api/v1
 OXR_API_KEY=dummy
 ```
+
+如果本机没有 GPU / 不想装 MinerU，**推荐扫描版走 OXR**：它保留文本层（可选词、做笔记），
+不需要本地模型与算力。获取免费 API 或自建服务见
+[SoMark OXR 文档](https://docs.somark.cn/en/open-source-tools/oxr#oxr-free-api)。
 
 配置后**无需再传 `--layout-engine oxr`**：未显式指定引擎时会自动 OXR 优先，
 失败默认回退 MinerU（`--no-oxr-fallback` 可关闭）。注意：整本 PDF 会上传到该服务，
@@ -247,7 +252,7 @@ ok = convert_pdf_to_epub(
 
 | 取值 | 依赖 | 适用场景 | 失败行为 |
 |---|---|---|---|
-| `oxr`（配置后优先） | OXR HTTP API（需显式 `OXR_API_BASE` / `--oxr-api-base`） | 版面准确度优先、复杂教材；本地无 GPU | 默认回退 MinerU（`oxr_fallback=false` 可关闭） |
+| `oxr`（配置后优先，**无本地算力时推荐**） | OXR HTTP API（需显式 `OXR_API_BASE` / `--oxr-api-base`） | 版面准确度优先、复杂教材；本地无 GPU/不想装 MinerU；保留文本层 | 默认回退 MinerU（`oxr_fallback=false` 可关闭） |
 | `mineru`（本地默认） | 独立 MinerU（`MINERU_VENV` / PATH） | 常规中文/英文书、多栏教材；快、免费、可缓存 | 扫描版无结果则明确失败（不产出半成品） |
 | `hybrid` | MinerU + DeepSeek 视觉（按页） | 质量/成本折中：常规页走 MinerU，低完整页送 VLM | 无 Key 时整本按 MinerU 走 |
 | `vlm` | MinerU 裁图 + 逐页 DeepSeek 视觉 | 复杂版面（首字下沉、多段图注、漫画格） | 页面过短回退该页 MinerU 文本 |

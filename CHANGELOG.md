@@ -2,6 +2,20 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.1.1] - 2026-12-04
+
+### Changed
+
+- **产品定位明确：扫描版必须有文本层**（能选词/做笔记才有转换价值）。
+  纯图片 EPUB 不做——没有文本层无法选词、搜索、标注；只想纯阅读直接看 PDF 即可。
+- **无本地算力时优先推荐 OXR 远程路线**：README / FAQ / ENGINES / `.env.example` 的
+  扫描版说明统一改为"OXR 推荐（保留文本层、无需本地模型/GPU）"，并补充
+  [SoMark OXR 文档](https://docs.somark.cn/en/open-source-tools/oxr#oxr-free-api) 获取方式。
+- `pdf2epub doctor`：OXR 未配置时给出推荐语与文档链接；`--probe` 现在会额外探测
+  OXR 服务是否可达；能力面板把 OXR 标注为推荐路线。
+- **扫描版预检提示**改为优先级顺序：1) OXR（推荐）2) 本地 MinerU 3) 远程 MinerU，
+  并明确"扫描版输出必须有文本层"。
+
 ## [1.1.0] - 2026-12-04
 
 ### Added

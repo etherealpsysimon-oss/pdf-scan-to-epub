@@ -1537,11 +1537,13 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
         try:
             from .mineru_engine import mineru_available
             if not mineru_available():
-                print("  [PDF] 未找到可用的 MinerU（扫描版需要版面引擎），已提前停止。")
-                print("        可任选其一：")
-                print("        1) 安装 MinerU 后设置 MINERU_VENV（见 docs/ENGINES.md）")
-                print("        2) 使用远程 MinerU：--mineru-api-url <url>")
-                print("        3) 改用 OXR：--layout-engine oxr（需 OXR_API_BASE）")
+                print("  [PDF] 未找到可用的 MinerU（扫描版需要版面引擎，且输出必须有文本层），已提前停止。")
+                print("        推荐方案（按优先级）：")
+                print("        1) OXR 远程后端（保留文本层、质量高、无需本地算力/GPU）：")
+                print("           设置 OXR_API_BASE 后重跑；获取方式见")
+                print("           https://docs.somark.cn/en/open-source-tools/oxr#oxr-free-api")
+                print("        2) 本地 MinerU：安装后设置 MINERU_VENV（见 docs/ENGINES.md）")
+                print("        3) 远程 MinerU：--mineru-api-url <url>")
                 print("        运行 `pdf2epub doctor` 可查看本机环境与建议。")
                 return False
         except Exception:  # noqa: BLE001 - 预检失败不阻断正常流程

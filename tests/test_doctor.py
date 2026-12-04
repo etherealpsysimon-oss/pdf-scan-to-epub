@@ -49,3 +49,25 @@ def test_mineru_available_helper():
     from pdfscan2epub.mineru_engine import mineru_available
 
     assert isinstance(mineru_available(), bool)
+
+
+def test_oxr_configured_status(monkeypatch):
+    from pdfscan2epub import doctor
+
+    monkeypatch.setenv("OXR_API_BASE", "http://127.0.0.1:8000/api/v1")
+    report = doctor.collect_report()
+    assert report["engines"]["oxr"]["configured"] is True
+    assert report["capabilities"]["scan_pdf_remote_oxr"] is True
+    assert report["engines"]["oxr"]["docs_url"].startswith("https://")
+
+
+def test_recommend_oxr_when_no_scan_engine(monkeypatch):
+    """本地 MinerU 不可用且 OXR 未配置时，建议里应优先出现 OXR。"""
+    from pdfscan2epub import doctor
+
+    monkeypatch.delenv("OXR_API_BASE", raising=False)
+    report = doctor.collect_report()
+    if not report["capabilities"]["scan_pdf_local_mineru"]:
+        advice = " ".join(report["recommendations"])
+        assert "OXR" in advice
+        assert "文本层" in advice

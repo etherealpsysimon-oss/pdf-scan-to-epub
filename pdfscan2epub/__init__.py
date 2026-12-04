@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 __all__ = ["__version__", "convert_pdf_to_epub", "convert_from_chapters_json",
            "convert_from_full_text"]
 
