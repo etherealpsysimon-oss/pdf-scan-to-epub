@@ -24,7 +24,7 @@ jobs:
           - { os: windows-latest, python-version: "3.12" }
     env:
       PYTHONUTF8: "1"
-      PDF2EPUB_CACHE_DIR: ${{ runner.temp }}/p2e-cache
+      PDF2EPUB_CACHE_DIR: ${{ github.workspace }}/.cache/p2e
     steps:
       - uses: actions/checkout@v4
 
