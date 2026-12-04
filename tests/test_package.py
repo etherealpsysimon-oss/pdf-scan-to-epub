@@ -61,3 +61,14 @@ def test_version_matches_pyproject():
     match = re.search(r'^version = "([^"]+)"', content, re.M)
     assert match, "pyproject.toml 中未找到 version"
     assert match.group(1) == pdfscan2epub.__version__
+
+
+def test_pypi_readme_is_english():
+    """PyPI long description 使用英文 README（中文 README 保留给 GitHub）。"""
+    import os
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    assert os.path.exists(os.path.join(root, "README.en.md"))
+    with open(os.path.join(root, "pyproject.toml"), "r", encoding="utf-8") as f:
+        content = f.read()
+    assert 'readme = "README.en.md"' in content

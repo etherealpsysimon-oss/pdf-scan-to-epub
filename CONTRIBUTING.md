@@ -46,6 +46,10 @@ python -m pytest
 4. 修改行为时同步更新 README / docs / CHANGELOG；
 5. 新增依赖请说明许可证（本项目是 AGPL-3.0，需兼容）。
 
+## 发布
+
+PyPI / Release 流程见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
+
 ## 免责声明
 
 本项目的目的是转换**你有权处理**的文档。请勿提交受版权保护的书籍内容、

@@ -177,6 +177,27 @@ def _oxr_status(probe: bool = False) -> dict:
         "requests_installed": _module_available("requests"),
         "docs_url": OXR_DOCS_URL,
         "reachable": None,
+        # 给用户"复制即用"的配置模板（doctor 未配置时直接打印）
+        "setup": {
+            "docs_url": OXR_DOCS_URL,
+            "env_example": {
+                "OXR_API_BASE": "https://<your-oxr-service>/api/v1",
+                "OXR_API_KEY": "dummy",
+            },
+            "powershell": (
+                '$env:OXR_API_BASE="https://<your-oxr-service>/api/v1"; '
+                '$env:OXR_API_KEY="dummy"'
+            ),
+            "bash": (
+                'export OXR_API_BASE="https://<your-oxr-service>/api/v1"; '
+                'export OXR_API_KEY="dummy"'
+            ),
+            "dotenv": (
+                "OXR_API_BASE=https://<your-oxr-service>/api/v1\n"
+                "OXR_API_KEY=dummy"
+            ),
+            "note": "OXR 会接收整本 PDF；配置后默认 OXR 优先（失败回退 MinerU）",
+        },
     }
     if probe and status["configured"]:
         try:
@@ -391,6 +412,23 @@ def format_report(report: dict) -> str:
         lines.append("  [--] OXR：未配置（扫描版推荐：无需本地算力/GPU；"
                      "设置 OXR_API_BASE 后自动优先使用）")
         lines.append(f"       获取/自建方式见 {oxr.get('docs_url', '')}")
+        setup = oxr.get("setup") or {}
+        env_example = setup.get("env_example") or {}
+        if env_example:
+            lines += [
+                "",
+                "OXR 快速配置（扫描版推荐，复制即可）：",
+                f"  1) 获取免费 API 或自建：{oxr.get('docs_url', '')}",
+                "  2) 设置环境变量（任选一种）：",
+                f"     PowerShell: {setup.get('powershell', '')}",
+                f"     Linux/macOS: {setup.get('bash', '')}",
+                "     或写入 .env：",
+            ]
+            lines += [f"       {line}" for line in setup.get("dotenv", "").splitlines()]
+            lines += [
+                "  3) 运行：pdf2epub scan.pdf -o scan.epub（自动 OXR 优先）",
+                f"  注意：{setup.get('note', '')}",
+            ]
     ds = report["optional_services"]["deepseek"]
     if ds["keys_present"]:
         lines.append(f"  [OK] DeepSeek：已配置 {', '.join(ds['key_env_names'])}"

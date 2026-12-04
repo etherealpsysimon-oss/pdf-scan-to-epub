@@ -4,6 +4,14 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](pyproject.toml)
 
+> [English README](README.en.md) · PyPI 发布准备中（流程见 [docs/PUBLISHING.md](docs/PUBLISHING.md)）
+
+把**扫描版 / 文字版 PDF** 重建成有章节、有图注、有表格、有目录的**规范 EPUB3**（**保留真实文本层**，可选词、搜索、做笔记）。
+
+**产品定位：以 OXR 为核心、轻量客户端优先。** 扫描版默认推荐 OXR 远程解析（无需本地 GPU / 多 GB 模型，
+文本层保留）；本地 [MinerU](https://github.com/opendatalab/MinerU) 作为可选离线回退；文字版 PDF 走原生文本，
+不需要任何引擎。
+
 把**扫描版 / 文字版 PDF** 重建成有章节、有图注、有表格、有目录的**规范 EPUB**。
 
 不是"OCR 出文字再用 `<br/>` 拼一个 HTML"，而是：

@@ -71,3 +71,21 @@ def test_recommend_oxr_when_no_scan_engine(monkeypatch):
         advice = " ".join(report["recommendations"])
         assert "OXR" in advice
         assert "文本层" in advice
+
+
+def test_oxr_setup_guidance(monkeypatch):
+    """OXR 未配置时应给出复制即用的配置模板与文档链接。"""
+    from pdfscan2epub import doctor
+
+    monkeypatch.delenv("OXR_API_BASE", raising=False)
+    report = doctor.collect_report()
+    setup = report["engines"]["oxr"]["setup"]
+    assert setup["env_example"]["OXR_API_KEY"] == "dummy"
+    assert setup["docs_url"].startswith("https://")
+    assert "OXR_API_BASE" in setup["powershell"]
+    assert "OXR_API_BASE" in setup["bash"]
+
+    text = doctor.format_report(report)
+    assert "OXR 快速配置" in text
+    assert "OXR_API_BASE" in text
+    assert "pdf2epub scan.pdf" in text

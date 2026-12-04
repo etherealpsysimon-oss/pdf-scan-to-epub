@@ -2,6 +2,23 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.2.0] - 2026-12-04
+
+### Added
+
+- **OXR 快速配置引导**：`pdf2epub doctor` 在 OXR 未配置时直接打印复制即用的配置模板
+  （PowerShell / bash / `.env` 三种写法 + 获取文档链接 + 隐私提示），并在 JSON 报告里
+  提供 `engines.oxr.setup`，方便 Web/脚本复用。
+- **英文 README**（`README.en.md`）与英文 PyPI 元数据：`pyproject.toml` 的 long description
+  改用英文版（链接为绝对 URL），中文 README 保持为 GitHub 主页。
+- **PyPI 发布流水线**：`.github/workflows/publish-pypi.yml`（手动触发，PyPI/TestPyPI
+  Trusted Publishing / OIDC，无需把 Token 存进仓库）+ `docs/PUBLISHING.md` 一次性配置清单。
+- 中文 README 增加产品定位说明（OXR 核心 / 轻量客户端）与英文版入口。
+
+### Changed
+
+- 产品叙述统一为 **OXR-first**：扫描版推荐 OXR（无本地算力、保留文本层），本地 MinerU 为可选离线回退。
+
 ## [1.1.1] - 2026-12-04
 
 ### Changed
