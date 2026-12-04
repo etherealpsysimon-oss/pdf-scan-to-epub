@@ -1,6 +1,7 @@
-# 推荐安装（基础 + Web + 本地 OCR + LLM 可选通道）
-# 最小安装：pip install -e .
-# 按需安装：pip install -e ".[web,ocr,llm]"
+# 推荐全量安装（文字版最佳支持 + Web + 本地 OCR + LLM 可选通道）
+# 轻量安装（OXR 扫描 + 文字版基础，不含 PyMuPDF）：pip install -e .
+# 文字版最佳支持（PyMuPDF 书签/文本层）：pip install -e ".[textpdf]"
+# 按需安装：pip install -e ".[textpdf,web,ocr,llm]"
 PyMuPDF>=1.24
 pypdfium2>=4.30
 EbookLib>=0.18

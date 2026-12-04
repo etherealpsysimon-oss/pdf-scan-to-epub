@@ -37,13 +37,12 @@ from .reference_parser import (  # noqa: F401  (重导出：pdf_processor 内部
     _parse_loose_references, _AUTHOR_START_RE, _split_loose_by_author, _split_loose_by_year,
 )
 
-# PyMuPDF 可选依赖
+# PyMuPDF 可选依赖（轻量安装可以只装 pypdfium2/pdfplumber；有 PyMuPDF 时文字版质量更好）
 try:
     import pymupdf as fitz
     _has_fitz = True
 except ImportError:
     _has_fitz = False
-    print("  [PDF] PyMuPDF 未安装，将使用 pdfplumber 回退。安装: pip install PyMuPDF")
 
 
 # ============================================================
@@ -987,6 +986,32 @@ def _select_layout_engine(options: dict) -> str:
     return "oxr" if oxr_configured else "mineru"
 
 
+def _detect_scan_ratio_pypdfium(file_path: str) -> tuple:
+    """pypdfium2 版扫描判定（PyMuPDF 未安装时的回退，base 安装自带 pypdfium2）。
+
+    判定口径与 PyMuPDF 版本一致：逐页文本层字符 <80 视为扫描页。
+    """
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(file_path)
+    try:
+        n = max(len(pdf), 1)
+        scanned = 0
+        text_chars = 0
+        for i in range(len(pdf)):
+            try:
+                text = pdf[i].get_textpage().get_text_range() or ""
+            except Exception:  # noqa: BLE001 - 单页文本层异常按扫描页处理
+                text = ""
+            if len(text.strip()) < 80:
+                scanned += 1
+            else:
+                text_chars += len(text)
+        return scanned / n, text_chars
+    finally:
+        pdf.close()
+
+
 def _detect_scan_ratio(file_path: str) -> tuple:
     """判定 PDF 是否扫描版：扫描页占比 + 文字层总量。返回 (scan_ratio, text_chars)。"""
     try:
@@ -1007,13 +1032,9 @@ def _detect_scan_ratio(file_path: str) -> tuple:
         doc.close()
         return scanned / n, text_chars
     except ImportError:
-        # 缺 PyMuPDF ≠ "这本书是扫描版"。必须抛出去，让调用方按**判定未知**处理
-        # （`ScannedPdfDetector.is_scanned` 会退回"按非扫描处理"）。
-        # 此前这里与下面的通用分支一样返回 (1.0, 0)，等于把**每一个** PDF 都断言成
-        # 扫描版：2026-09-20 现场，引擎跑在未装 PyMuPDF 的 Python 3.14 上，7 本文字版
-        # PDF（参考文献 200~4700 条）全被推去 MinerU OCR，拿不到文字后以
-        # "未检测到参考文献章节"静默跳过。
-        raise
+        # PyMuPDF 未安装（轻量安装）：用 pypdfium2 做同样的文本层判定，
+        # 保证"扫描版 + OXR"在 base 安装下仍能被正确识别，不会被误当文字版。
+        return _detect_scan_ratio_pypdfium(file_path)
     except Exception as e:
         print(f"  [PDF] 扫描判定失败（按扫描版处理）: {e}")
         return 1.0, 0

@@ -152,6 +152,41 @@ def create_app() -> Flask:
             "concurrency": concurrency,
         })
 
+    _cap_cache = {"ts": 0.0, "data": None}
+
+    def _capabilities_data():
+        """能力检测（doctor 的子集），30 秒缓存；供首页提示 OXR/MinerU 状态。"""
+        now = time.time()
+        if _cap_cache["data"] is not None and now - _cap_cache["ts"] < 30:
+            return _cap_cache["data"]
+        try:
+            from ..doctor import collect_report
+            report = collect_report()
+            caps = report["capabilities"]
+            oxr = report["engines"]["oxr"]
+            mineru = report["engines"]["mineru"]
+            data = {
+                "text_pdf": caps["text_pdf"],
+                "scan_local": caps["scan_pdf_local_mineru"],
+                "scan_local_version": mineru.get("version"),
+                "scan_remote": caps["scan_pdf_remote_oxr"],
+                "oxr_api_base": oxr.get("api_base"),
+                "oxr_docs": oxr.get("docs_url"),
+                "oxr_setup": oxr.get("setup"),
+                "llm": caps.get("llm_polish_or_vision", False),
+                "warnings": report.get("warnings", []),
+                "mineru_hint": report.get("mineru_model_hint", ""),
+            }
+        except Exception as exc:  # noqa: BLE001 - 能力检测失败不能影响 Web 服务
+            data = {"text_pdf": False, "scan_local": False, "scan_remote": False,
+                    "error": str(exc)}
+        _cap_cache.update({"ts": now, "data": data})
+        return data
+
+    @app.get("/api/capabilities")
+    def capabilities():
+        return jsonify(_capabilities_data())
+
     @app.get("/api/tasks")
     def list_tasks():
         with lock:

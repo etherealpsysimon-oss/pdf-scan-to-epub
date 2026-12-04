@@ -20,7 +20,9 @@ MinerU `pipeline` 后端约 4GB 内存可跑，**CPU 也能用**（较慢，整�
 `--ocr-engine hunyuan` 需要自建服务/本地权重。
 
 **Q：有没有轻量版？**
-有：**只转文字版 PDF 时，基础安装即可**（`pip install -e .`，不需要 MinerU、模型或 API）。
+有：**基础安装就是轻量版**（`pip install -e .`，不含 PyMuPDF/模型/GPU/API）——
+支持 OXR 扫描 + 文字版基础（pdfplumber 回退）。
+文字版想要书签/更好的文本层，再加 `[textpdf]`（PyMuPDF）。
 扫描版没有"纯图片轻量版"：**EPUB 必须有文本层**（能选词/做笔记才有转换价值），
 所以只支持 **OXR 远程**（无本地算力时推荐）或 **本地 MinerU** 两种文本层引擎；
 只想纯阅读的话直接看 PDF 即可，无需转换。

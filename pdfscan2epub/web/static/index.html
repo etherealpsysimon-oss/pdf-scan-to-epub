@@ -29,6 +29,13 @@
     padding: 24px;
   }
   .container { width: 100%; max-width: 560px; }
+  .env-banner {
+    max-width: 560px; margin: 0 auto 14px; padding: 10px 14px;
+    border-radius: 10px; font-size: .85rem; line-height: 1.6;
+  }
+  .env-banner.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+  .env-banner.warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+  .env-banner a { color: inherit; text-decoration: underline; }
   h1 {
     font-size: 1.5rem;
     text-align: center;
@@ -97,6 +104,7 @@
 <body>
 <div class="container">
   <h1>📚 PDF → EPUB 转换器</h1>
+  <div class="env-banner" id="env-banner" hidden></div>
   <div class="card">
     <!-- 上传区 -->
     <div class="dropzone" id="dropzone">
@@ -152,8 +160,8 @@
         <input type="number" id="max_pages" value="0" min="0" placeholder="0">
       </div>
     </div>
-    <details style="margin-top:12px">
-      <summary style="cursor:pointer;color:var(--muted);font-size:.85rem">OXR API 配置（仅版面引擎选 OXR 时需要）</summary>
+    <details id="oxr-details" style="margin-top:12px">
+      <summary style="cursor:pointer;color:var(--muted);font-size:.85rem">OXR API 配置（推荐：无本地算力/不想装 MinerU 时填这里，或设环境变量 OXR_API_BASE）</summary>
       <div class="row">
         <div class="field">
           <label>API Base</label>
@@ -224,6 +232,49 @@ function setFile(f) {
 }
 
 startBtn.addEventListener("click", start);
+
+// ---- 首页环境提示：文字版可用 / 扫描版需要 OXR 或 MinerU ----
+async function loadCapabilities() {
+  const box = document.getElementById("env-banner");
+  try {
+    const r = await fetch("/api/capabilities");
+    const d = await r.json();
+    if (d.error) return;
+    const lines = [];
+    let cls = "ok";
+    if (d.text_pdf) lines.push("文字版 PDF：可直接转换（无需任何 API Key）");
+    if (d.scan_remote) {
+      lines.push("扫描版 PDF：OXR 已配置，将优先使用（保留文本层，可选词/做笔记）");
+    } else if (d.scan_local) {
+      lines.push("扫描版 PDF：使用本地 MinerU" + (d.scan_local_version ? " v" + d.scan_local_version : ""));
+    } else {
+      cls = "warn";
+      lines.push("扫描版 PDF 需要解析引擎：推荐 OXR（无需本地算力/GPU）。");
+      const details = document.getElementById("oxr-details");
+      if (details) details.open = true;
+    }
+    if (!d.llm) lines.push("LLM 精修为可选增强（未配置不影响转换）");
+    box.textContent = "";
+    lines.forEach(t => {
+      const div = document.createElement("div");
+      div.textContent = t;
+      box.appendChild(div);
+    });
+    if (cls === "warn" && d.oxr_docs) {
+      const a = document.createElement("a");
+      a.href = d.oxr_docs;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "查看 OXR 获取/自建方式 ↗";
+      box.appendChild(a);
+    }
+    box.className = "env-banner " + cls;
+    box.hidden = false;
+  } catch (e) {
+    // 环境检测失败不影响转换功能
+  }
+}
+loadCapabilities();
 
 // 带超时的 fetch（大文件上传/转换期间服务可能短暂无响应）
 function fetchWithTimeout(url, opts = {}, ms = 60000) {

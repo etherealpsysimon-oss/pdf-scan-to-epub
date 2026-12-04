@@ -110,11 +110,11 @@ OXR / DeepSeek 是否配置，并直接给出**当前可用的模式**与安装�
 
 | 能力 | 需要什么 |
 |---|---|
-| 文字版 PDF → EPUB | 基础依赖（`pip install -e .`），**无需 MinerU / API / GPU** |
-| 扫描版 PDF（OXR 远程，**推荐**） | `OXR_API_BASE`（保留文本层、质量高、无需本地算力；整本 PDF 会上传，注意隐私） |
+| 文字版 PDF → EPUB | 基础依赖（`pip install -e .`）：pdfplumber 回退即可转；装 `[textpdf]`（PyMuPDF）可获得书签/更好文本层 |
+| 扫描版 PDF（OXR 远程，**推荐**） | 基础安装 + `OXR_API_BASE`（保留文本层、质量高、无需本地算力；整本 PDF 会上传，注意隐私） |
 | 扫描版 PDF（本地 MinerU） | 有本地算力/GPU 时推荐：MinerU（独立 venv + 1–2GB 模型；4GB+ 内存；GPU 可选） |
 | LLM 精修 / 视觉 OCR | `DEEPSEEK_API_KEY`（可选，不配置也能正常转换） |
-| Web UI | `pip install -e ".[web]"` |
+| Web UI | `pip install -e ".[web]"`（首页会显示本机能力与 OXR 配置提示） |
 
 ## 需要 AI 大模型 API 吗？
 
@@ -130,10 +130,11 @@ OXR / DeepSeek 是否配置，并直接给出**当前可用的模式**与安装�
 
 | 目标 | 安装 | 额外成本 |
 |---|---|---|
-| 只转文字版 PDF | `pip install -e .` | 基础 Python 依赖（几十 MB 级），无模型 / 无 GPU / 无 API |
+| 扫描版 OXR + 文字版基础 | `pip install -e .` | 轻量基础依赖（**不含 PyMuPDF**），无模型 / 无 GPU / 无 API |
+| 文字版最佳支持（书签/文本层质量） | `pip install -e ".[textpdf]"` | PyMuPDF（约几十 MB） |
 | 加 Web UI | `pip install -e ".[web]"` | Flask |
 | 加本地 OCR 辅助（元数据/目录/图注回填） | `pip install -e ".[ocr]"` | onnxruntime + RapidOCR |
-| **扫描版（无本地算力，推荐）** | 配 `OXR_API_BASE` | 需要外部服务（数据上传）；**文本层保留**，可选词/笔记 |
+| **扫描版（无本地算力，推荐）** | 基础安装 + 配 `OXR_API_BASE` | 需要外部服务（数据上传）；**文本层保留**，可选词/笔记 |
 | 扫描版（有本地算力） | 另装 MinerU 并设 `MINERU_VENV` | 1–2GB 模型、4GB+ 内存、整本 10–30 分钟 |
 
 > **扫描版必须产出文本层**（能选词/做笔记才有转换价值）：因此只支持有 OCR/版面引擎的路线
@@ -151,11 +152,11 @@ cd pdf-scan-to-epub
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
 
-# 基础 + 本地 OCR（推荐）+ Web UI + LLM 通道
-pip install -e ".[ocr,web,llm]"
+# 基础 + 文字版最佳支持 + 本地 OCR + Web UI + LLM 通道
+pip install -e ".[textpdf,ocr,web,llm]"
 ```
 
-最小安装（只用文字版 PDF / 只用 OXR 或 VLM 后端）: `pip install -e .`
+最小安装（OXR 扫描 + 文字版基础）: `pip install -e .`；文字版想要书签/更好文本层再加 `[textpdf]`。
 
 ### 2) 安装 MinerU（本地引擎 / OXR 失败回退）
 
@@ -235,6 +236,9 @@ Web UI：
 ```bash
 pdf2epub-web                 # 打开 http://127.0.0.1:8080
 ```
+
+首页会先跑一次能力检测：显示文字版/扫描版可用性；**未配置任何扫描引擎时提示推荐 OXR 并展开配置栏**；
+转换过程中也可以直接填 OXR API 地址/Key（仅本次任务使用）。
 
 Python API：
 

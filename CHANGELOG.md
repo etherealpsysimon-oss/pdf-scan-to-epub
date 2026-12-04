@@ -2,6 +2,27 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.3.0] - 2026-12-04
+
+### Added
+
+- **Web UI 首页能力提示**：新增 `/api/capabilities`（doctor 子集，30s 缓存）；
+  首页显示"文字版可用 / 扫描版将用 OXR 或 MinerU"；未配置扫描引擎时给出
+  **推荐 OXR** 的提示、自动展开 OXR 配置栏并附获取文档链接。
+- **轻量安装分层**：新增 `[textpdf]` extra（PyMuPDF）；**base 安装不再强制 PyMuPDF**，
+  扫描版 OXR + 文字版基础（pdfplumber 回退）即可用——客户端更轻。
+- **pypdfium2 扫描判定回退**：没有 PyMuPDF 时用 pypdfium2 做逐页文本层判定，
+  扫描版不会被误判成文字版，OXR 主流程照常工作。
+- CI 新增 `base-install` job：验证"无 PyMuPDF"的轻量安装下 CLI/doctor 正常、
+  `_has_fitz is False`。
+- 测试：Web API（health/capabilities/首页）、pypdfium2 扫描判定与回退。
+
+### Changed
+
+- 依赖分层：base = OXR 扫描 + 文字版基础；`[textpdf]` = PyMuPDF（书签/最佳文本层）；
+  `dev` 包含 PyMuPDF，保证完整测试覆盖。
+- 中英文 README 安装矩阵、Web UI 说明同步更新。
+
 ## [1.2.0] - 2026-12-04
 
 ### Added

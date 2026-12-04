@@ -235,7 +235,7 @@ def collect_report(probe: bool = False) -> dict:
     deps = {
         "pymupdf": {"installed": _module_available("pymupdf"),
                     "version": _pkg_version("PyMuPDF"), "optional": True,
-                    "purpose": "文字版 PDF 文本层/书签（可选，缺省回退 pdfplumber）"},
+                    "purpose": "文字版 PDF 文本层/书签（可选；base 安装回退 pdfplumber）"},
         "pypdfium2": {"installed": _module_available("pypdfium2"),
                       "version": _pkg_version("pypdfium2"), "optional": False,
                       "purpose": "PDF 渲染：封面/逐页/目录页"},
@@ -284,6 +284,10 @@ def collect_report(probe: bool = False) -> dict:
     if not text_pdf_ok:
         recommendations.append(
             "文字版 PDF 至少需要 EbookLib + (PyMuPDF 或 pdfplumber)：`pip install -e .`")
+    if not deps["pymupdf"]["installed"]:
+        recommendations.append(
+            "文字版 PDF 建议安装 textpdf extra（PyMuPDF，保留书签/更好的文本层质量）："
+            "`pip install -e \".[textpdf]\"`；不装时回退 pdfplumber（基础可用）")
     if not scan_local_ok and not scan_remote_ok:
         recommendations.append(
             "扫描版推荐用 OXR（保留文本层、质量高、无需本地算力/GPU）："

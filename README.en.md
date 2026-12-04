@@ -35,7 +35,7 @@ git clone https://github.com/etherealpsysimon-oss/pdf-scan-to-epub.git
 cd pdf-scan-to-epub
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-pip install -e ".[ocr,web,llm]"
+pip install -e ".[textpdf,ocr,web,llm]"
 
 # 1) Check what this machine can do (recommended first step)
 pdf2epub doctor
@@ -73,12 +73,16 @@ Optional enhancements only:
 
 ## Minimal / lightweight install
 
+The **base install is intentionally light**: it excludes PyMuPDF and all OCR/model runtimes.
+Scanned PDFs via OXR work with the base install; text-layer PDFs work through a pdfplumber fallback.
+Add `[textpdf]` (PyMuPDF) for the best text-layer quality (bookmarks/outline).
+
 | Goal | Install |
 |---|---|
-| Text-layer PDFs only | `pip install -e .` — no models, no GPU, no API |
-| Scanned PDFs via OXR (recommended) | `pip install -e .` + `OXR_API_BASE` |
+| Scanned PDFs via OXR + basic text PDFs | `pip install -e .` — no models, no GPU, no API |
+| Best text-layer PDF support (bookmarks) | `pip install -e ".[textpdf]"` — PyMuPDF |
 | Scanned PDFs locally (offline) | install MinerU separately + `MINERU_VENV` |
-| Web UI | `pip install -e ".[web]"` |
+| Web UI (with capability banner / OXR setup hint) | `pip install -e ".[web]"` |
 | Local OCR helpers (metadata/TOC/captions) | `pip install -e ".[ocr]"` |
 
 ## Documentation

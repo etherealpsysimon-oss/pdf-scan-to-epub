@@ -65,3 +65,24 @@ jobs:
         run: |
           pip install --no-deps dist/*.whl
           python -m pdfscan2epub --version
+
+  base-install:
+    # 验证"轻量安装"（无 PyMuPDF / 无 OCR / 无 Web / 无 LLM）下 OXR 扫描与文字版基础仍可用
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install base only
+        run: |
+          python -m pip install -U pip
+          python -m pip install .
+
+      - name: Assert lightweight base works
+        run: |
+          python -c "from pdfscan2epub import pdf_processor; assert pdf_processor._has_fitz is False, 'PyMuPDF should NOT be in base deps'; print('base OK: no PyMuPDF')"
+          pdf2epub doctor --json > /dev/null
