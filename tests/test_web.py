@@ -53,3 +53,14 @@ def test_index_page(client):
 def test_report_unknown_task(client):
     resp = client.get("/api/report/no-such-task")
     assert resp.status_code == 404
+
+
+def test_cancel_unknown_task(client):
+    resp = client.post("/api/cancel/no-such-task")
+    assert resp.status_code == 404
+
+
+def test_index_has_cancel_and_history(client):
+    body = client.get("/").data.decode("utf-8", "replace")
+    assert 'id="cancel"' in body
+    assert "最近任务" in body

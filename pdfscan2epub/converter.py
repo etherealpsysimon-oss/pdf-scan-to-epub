@@ -90,8 +90,9 @@ def convert_from_chapters_json(chapters_json_path: str, output_path: str = "",
     """跳过 PDF 解析，直接由已拆章的缓存 JSON 重新导出 EPUB。
 
     ``chapters.json`` 结构为 ``{"book_name": "...", "chapters": [[block, ...], ...]}``；
-    可来自缓存目录（``<cache>/ocr/<书名>.chapters.json``，由 ``pdf2epub inspect --save-chapters``
-    导出）或自行准备。读取时兼容带 BOM 的 UTF-8（Windows 记事本保存的 JSON 常见）。
+    由正常转换自动保存到 `<cache>/ocr/<书名>.chapters.json`，可用
+    ``pdf2epub inspect <该文件>`` 查看结构后，用本函数/CLI 秒级重建。
+    读取时兼容带 BOM 的 UTF-8（Windows 记事本保存的 JSON 常见）。
     """
     import json
 

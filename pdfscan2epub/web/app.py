@@ -30,6 +30,10 @@ STAGE_WEIGHTS = {"meta": 0.02, "cover": 0.01, "ocr": 0.40, "layout": 0.50,
 _STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 
+class _TaskCancelled(Exception):
+    """任务被用户取消：进度回调里检查 cancel 标记并中断转换。"""
+
+
 def _global_percent(stage: str, current: float, total: float) -> float:
     """把某阶段的进度按权重折算成全局百分比（0-100，单调）。"""
     if stage not in STAGE_ORDER:
@@ -98,6 +102,8 @@ def create_app() -> Flask:
                 t = tasks.get(task_id)
                 if not t:
                     return
+                if t.get("cancel") and stage not in ("done", "error"):
+                    raise _TaskCancelled()
                 t["stage"] = stage
                 t["current"] = current
                 t["total"] = total
@@ -118,6 +124,14 @@ def create_app() -> Flask:
                     author=author or None, options=options,
                     progress_callback=cb,
                 )
+            except _TaskCancelled:
+                with lock:
+                    t = tasks.get(task_id)
+                    if t:
+                        t["status"] = "cancelled"
+                        t["message"] = "已取消"
+                        t["error"] = "用户取消"
+                return
             except Exception as exc:  # noqa: BLE001 - 任务失败要回传给前端
                 with lock:
                     t = tasks.get(task_id)
@@ -129,6 +143,11 @@ def create_app() -> Flask:
             with lock:
                 t = tasks.get(task_id)
                 if not t:
+                    return
+                if t.get("cancel"):
+                    t["status"] = "cancelled"
+                    t["message"] = "已取消"
+                    t["error"] = "用户取消"
                     return
                 if ok and os.path.exists(out_path):
                     t["status"] = "done"
@@ -239,6 +258,7 @@ def create_app() -> Flask:
                 "result": "",
                 "error": "",
                 "start_time": time.time(),
+                "cancel": False,
             }
 
         threading.Thread(
@@ -281,6 +301,22 @@ def create_app() -> Flask:
                 return jsonify(json.load(f))
         except Exception as exc:  # noqa: BLE001
             return jsonify({"error": f"报告读取失败：{exc}"}), 500
+
+    @app.post("/api/cancel/<task_id>")
+    def cancel_task(task_id: str):
+        """请求取消任务；转换会在下一次进度回调时中断。"""
+        with lock:
+            t = tasks.get(task_id)
+            if not t:
+                return jsonify({"error": "任务不存在"}), 404
+            if t.get("status") in ("done", "error", "cancelled"):
+                return jsonify({"ok": False, "message": "任务已结束"}), 400
+            t["cancel"] = True
+            if t.get("status") == "queued":
+                t["status"] = "cancelled"
+                t["message"] = "已取消"
+                t["error"] = "用户取消"
+        return jsonify({"ok": True, "message": "已请求取消"})
 
     @app.errorhandler(413)
     def too_large(_err):

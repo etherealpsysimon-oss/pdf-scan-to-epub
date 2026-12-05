@@ -40,6 +40,17 @@
     display: block; margin-top: 8px; text-align: center;
     color: var(--muted); font-size: .85rem;
   }
+  .btn-cancel {
+    background: #ef4444; margin-top: 10px;
+  }
+  .history { margin-top: 22px; }
+  .history h3 { font-size: .9rem; color: var(--muted); margin: 0 0 8px; }
+  .history-row {
+    display: flex; gap: 10px; align-items: center; justify-content: space-between;
+    padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: .82rem;
+  }
+  .history-row .hname { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-row a { color: var(--accent); text-decoration: none; white-space: nowrap; }
   h1 {
     font-size: 1.5rem;
     text-align: center;
@@ -193,6 +204,7 @@
       <div class="msg" id="msg"></div>
       <div class="eta" id="eta"></div>
     </div>
+    <button class="btn btn-cancel" id="cancel" hidden>取消转换</button>
 
     <div class="error-msg" id="error"></div>
 
@@ -200,6 +212,12 @@
     <div class="result" id="result">
       <a class="download" id="download" href="#">⬇ 下载 EPUB</a>
       <a class="report-link" id="report-link" href="#" target="_blank" hidden>查看质量报告</a>
+    </div>
+
+    <!-- 最近任务（内存中，重启后清空） -->
+    <div class="history" id="history" hidden>
+      <h3>最近任务</h3>
+      <div id="history-list"></div>
     </div>
   </div>
 </div>
@@ -216,6 +234,7 @@ const dz = document.getElementById("dropzone");
 const fi = document.getElementById("file");
 const fname = document.getElementById("fname");
 const startBtn = document.getElementById("start");
+const cancelBtn = document.getElementById("cancel");
 
 dz.addEventListener("click", () => fi.click());
 fi.addEventListener("change", () => { if (fi.files.length) setFile(fi.files[0]); });
@@ -237,6 +256,7 @@ function setFile(f) {
 }
 
 startBtn.addEventListener("click", start);
+cancelBtn.addEventListener("click", cancelTask);
 
 // ---- 首页环境提示：文字版可用 / 扫描版需要 OXR 或 MinerU ----
 async function loadCapabilities() {
@@ -294,6 +314,9 @@ async function start() {
   if (!file) return;
   startBtn.disabled = true;
   startBtn.textContent = "上传中…";
+  cancelBtn.hidden = false;
+  cancelBtn.disabled = false;
+  cancelBtn.textContent = "取消转换";
   resetUI();
   document.getElementById("progress").classList.add("active");
   document.getElementById("stage").textContent = "上传文件…";
@@ -317,6 +340,7 @@ async function start() {
     if (!r.ok) throw new Error(data.error || "上传失败");
     taskId = data.task_id;
     pollFailures = 0;
+    loadHistory();
     poll();
   } catch (e) {
     showError("上传失败：" + (e.name === "AbortError" ? "请求超时" : e.message));
@@ -336,6 +360,9 @@ function poll() {
         poll();
       } else if (d.status === "done") {
         finish(d);
+      } else if (d.status === "cancelled") {
+        showError("已取消");
+        resetStart();
       } else {
         showError(d.error || "转换失败");
         resetStart();
@@ -402,13 +429,68 @@ function finish(d) {
   } else {
     reportLink.hidden = true;
   }
+  cancelBtn.hidden = true;
+  loadHistory();
   resetStart();
+}
+
+async function cancelTask() {
+  if (!taskId) return;
+  cancelBtn.disabled = true;
+  cancelBtn.textContent = "取消中…";
+  try {
+    await fetch("/api/cancel/" + taskId, { method: "POST" });
+  } catch (e) {
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = "取消转换";
+  }
+}
+
+async function loadHistory() {
+  const box = document.getElementById("history");
+  const list = document.getElementById("history-list");
+  try {
+    const r = await fetch("/api/tasks");
+    const items = await r.json();
+    if (!Array.isArray(items) || !items.length) { box.hidden = true; return; }
+    items.sort((a, b) => (b.start_time || 0) - (a.start_time || 0));
+    list.textContent = "";
+    items.slice(0, 8).forEach(t => {
+      const row = document.createElement("div");
+      row.className = "history-row";
+      const name = document.createElement("span");
+      name.className = "hname";
+      const statusMap = { done: "完成", running: "转换中", queued: "排队",
+                          error: "失败", cancelled: "已取消" };
+      name.textContent = (t.book_name || t.task_id) + " · " + (statusMap[t.status] || t.status);
+      row.appendChild(name);
+      if (t.status === "done") {
+        const dl = document.createElement("a");
+        dl.href = "/api/download/" + t.task_id;
+        dl.textContent = "下载";
+        row.appendChild(dl);
+        if (t.report_available) {
+          const rp = document.createElement("a");
+          rp.href = "/api/report/" + t.task_id;
+          rp.target = "_blank";
+          rp.textContent = "报告";
+          row.appendChild(rp);
+        }
+      }
+      list.appendChild(row);
+    });
+    box.hidden = false;
+  } catch (e) {
+    box.hidden = true;
+  }
 }
 
 function showError(msg) {
   const e = document.getElementById("error");
   e.textContent = msg;
   e.classList.add("active");
+  cancelBtn.hidden = true;
+  loadHistory();
 }
 
 function resetUI() {
@@ -419,6 +501,7 @@ function resetUI() {
 function resetStart() {
   startBtn.disabled = false;
   startBtn.textContent = "开始转换";
+  cancelBtn.hidden = true;
 }
 </script>
 </body>

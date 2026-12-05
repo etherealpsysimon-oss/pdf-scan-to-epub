@@ -26,6 +26,8 @@ def _build_parser() -> argparse.ArgumentParser:
         epilog="""常用示例:
   pdf2epub book.pdf -o book.epub                       # 自动：已配 OXR 则 OXR 优先，否则 MinerU
   pdf2epub doctor                                      # 环境自检：能否跑 MinerU / 需要哪些 API
+  pdf2epub inspect <缓存>/ocr/book.chapters.json       # 查看章节结构；--json 机器可读
+  pdf2epub --from-chapters-json <缓存>/ocr/book.chapters.json -o book.epub  # 秒级重建
   pdf2epub book.pdf -o book.epub --layout-engine oxr --oxr-api-base URL
   pdf2epub book.pdf -o book.epub --layout-engine mineru   # 强制本地 MinerU（快）
   pdf2epub book.pdf -o book.epub --llm
@@ -233,12 +235,15 @@ def _progress_printer(quiet: bool):
 
 
 def main(argv=None) -> int:
-    # 子命令：pdf2epub doctor（环境自检）
+    # 子命令：pdf2epub doctor（环境自检）/ inspect（章节归档/EPUB 结构）
     if argv is None:
         argv = sys.argv[1:]
     if argv and argv[0] == "doctor":
         from .doctor import main as doctor_main
         return doctor_main(argv[1:])
+    if argv and argv[0] == "inspect":
+        from .inspect_cmd import main as inspect_main
+        return inspect_main(argv[1:])
 
     args = _build_parser().parse_args(argv)
     _apply_env(args)

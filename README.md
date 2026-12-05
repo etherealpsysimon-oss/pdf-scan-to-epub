@@ -227,8 +227,10 @@ pdf2epub 扫描书.pdf -o 试转.epub --max-pages 20
 # 开启 LLM 精修（DeepSeek，整本约 20–40 分钟，有缓存）
 pdf2epub 扫描书.pdf -o 扫描书.epub --llm
 
-# 由已拆章的缓存 JSON / 整本 OCR 文本重新导出（秒级）
-pdf2epub --from-chapters-json <缓存目录>/ocr/书名.chapters.json -o 书名.epub
+# 由已拆章的缓存 JSON / 整本 OCR 文本重新导出（秒级，不重跑 OCR）
+# 正常转换会自动保存章节归档到 <缓存>/ocr/<原文件名>.chapters.json
+pdf2epub inspect <缓存目录>/ocr/书名.pdf.chapters.json    # 查看章节/空章/文本量（--json 可机读）
+pdf2epub --from-chapters-json <缓存目录>/ocr/书名.pdf.chapters.json -o 书名.epub
 pdf2epub --from-full-text <缓存目录>/ocr/书名.full.txt -o 书名.epub
 ```
 
@@ -240,6 +242,7 @@ pdf2epub-web                 # 打开 http://127.0.0.1:8080
 
 首页会先跑一次能力检测：显示文字版/扫描版可用性；**未配置任何扫描引擎时提示推荐 OXR 并展开配置栏**；
 转换过程中也可以直接填 OXR API 地址/Key（仅本次任务使用）。
+运行中可点「取消转换」；页面下方「最近任务」列出本次服务内的任务，完成后可直接下载 EPUB / 查看质量报告。
 
 Python API：
 
@@ -361,6 +364,8 @@ CI 还会用官方 EPUBCheck 校验生成的 EPUB；结构质量基准脚本见
   公式按文本段落呈现、整本解析。
 - Web 任务表在进程内存中，重启即丢；默认单任务串行（`PDF2EPUB_WEB_CONCURRENCY` 可调）。
 - 输出为"重建"而非"像素级还原"：复杂异形版面、手写批注、竖排/漫画页仍建议人工抽查。
+- `inspect` 是只读预览；需要调整章节结构时，可直接编辑 `*.chapters.json`（UTF-8）后用
+  `--from-chapters-json` 重建，不必重跑 OCR。
 - 未在 Python 3.13+ 上验证。
 
 ## 常见问题
@@ -384,6 +389,7 @@ pdfscan2epub/
 ├── paths.py             # 缓存目录等路径锚点
 ├── doctor.py            # 环境自检（依赖/MinerU/硬件/可选 API）
 ├── quality.py           # EPUB 结构检查 / 质量报告（sidecar JSON）
+├── inspect_cmd.py       # `pdf2epub inspect`：章节归档 / EPUB 结构预览
 ├── pdf_processor.py     # 编排层：判定 / 元数据 / 封面 / 引擎调度 / 参考文献
 ├── mineru_engine.py     # MinerU 子进程调用 + 块适配
 ├── oxr_ocr.py           # 可选 OXR HTTP API 后端

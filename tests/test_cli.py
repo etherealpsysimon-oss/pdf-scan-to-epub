@@ -114,6 +114,39 @@ def test_custom_report_path_and_no_report(tmp_path):
     assert not os.path.exists(str(out2) + ".report.json")
 
 
+def test_chapters_archive_inspect_and_rebuild(tmp_path):
+    """转换自动保存 chapters.json → inspect 查看 → --from-chapters-json 重建。"""
+    import json
+
+    pdf = tmp_path / "archive_book.pdf"
+    _make_text_pdf(pdf)
+    out = tmp_path / "archive_book.epub"
+    proc = _run(str(pdf), "-o", str(out), "--max-pages", "2")
+    assert proc.returncode == 0, proc.stderr
+
+    cache_root = os.environ.get("PDF2EPUB_CACHE_DIR") or os.path.join(
+        REPO_ROOT, ".pytest-cache")
+    archive = os.path.join(cache_root, "ocr", "archive_book.pdf.chapters.json")
+    assert os.path.exists(archive), f"未保存章节归档：{archive}"
+
+    proc = _run("inspect", archive, "--json")
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["kind"] == "chapters"
+    assert data["chapter_count"] >= 1
+
+    rebuilt = tmp_path / "rebuilt.epub"
+    proc = _run("--from-chapters-json", archive, "-o", str(rebuilt))
+    assert proc.returncode == 0, proc.stderr
+    assert rebuilt.exists()
+
+    proc = _run("inspect", str(rebuilt), "--json")
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["kind"] == "epub"
+    assert data["chapters"] >= 1
+
+
 def test_from_chapters_failure_does_not_print_output(tmp_path):
     """空章节 JSON 应返回 1，且不能打印“输出:”（此前会误报成功路径）。"""
     empty = tmp_path / "empty.json"

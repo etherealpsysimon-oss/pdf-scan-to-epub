@@ -886,6 +886,7 @@ def save_chapters_archive(file_path: str, chapters: list, source_name: str = "")
     os.makedirs(_OCR_CACHE_DIR, exist_ok=True)
     path = os.path.join(_OCR_CACHE_DIR, f"{safe}.chapters.json")
     data = {
+        "format": "blocks",          # chapters 为"已重建块列表"，重建时直接组装
         "book_name": os.path.splitext(name)[0],
         "source_file": name,
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -925,20 +926,30 @@ def generate_epub(book_name: str, chapters: list, out_path: str, options: dict =
 
     Args:
         book_name: 书名
-        chapters: [{"title", "text"}, ...]（或 [(title, text)]）
+        chapters: 两种格式：
+            * ``[[block, ...], ...]``（已重建块列表，来自 chapters.json 归档时直接组装，
+              保留标题层级/图片/表格）；
+            * ``[{"title", "text"}, ...]``（旧格式原始文本，经 epub_engine 重新排版）。
         out_path: 输出路径
         options: 透传 epub_builder.build_epub 的选项（author/language/identifier/
                  description/split_chars）；也可含 {"llm": True} 启用 DeepSeek 精修
     """
     try:
-        from .epub_engine import chapters_to_blocks
         from .epub_builder import build_epub
         from html import escape  # noqa: F401  (保留兼容引用)
     except ImportError:
         print("  [EPUB] 缺少新排版引擎（epub_engine.py / epub_builder.py 应位于项目根目录）")
         return False
     try:
-        blocks_list = chapters_to_blocks(chapters)
+        chapters = list(chapters or [])
+        block_mode = bool(chapters) and all(
+            isinstance(ch, list) and all(isinstance(b, dict) and "type" in b for b in ch)
+            for ch in chapters)
+        if block_mode:
+            blocks_list = [list(ch) for ch in chapters]
+        else:
+            from .epub_engine import chapters_to_blocks
+            blocks_list = chapters_to_blocks(chapters)
         if not blocks_list:
             return False
         opts = dict(options or {})
@@ -1718,6 +1729,12 @@ def build_book_epub(file_path: str, out_path: str, book_name: str = "",
 
     _emit("build", 0, 1, "构建 EPUB")
     ok = _build(book_name, blocks_list, out_path, options)
+    # ---- 章节归档：便于 `pdf2epub inspect` 查看、`--from-chapters-json` 秒级重建 ----
+    if ok and options.get("save_chapters", True) is not False:
+        try:
+            save_chapters_archive(file_path, blocks_list)
+        except Exception as _se:  # noqa: BLE001 - 归档失败不影响 EPUB
+            print(f"  [原文] 章节归档失败（跳过）: {_se}")
     # ---- 质量报告 + 可选 strict 门禁 ----
     if ok and options.get("report", True) is not False:
         try:

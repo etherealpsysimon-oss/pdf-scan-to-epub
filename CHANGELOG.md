@@ -2,6 +2,29 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式。
 
+## [1.5.0] - 2026-12-05
+
+### Added
+
+- **章节归档自动保存**：每次转换成功后将处理好的章节块列表写入
+  `<缓存>/ocr/<原文件名>.chapters.json`（含格式标记/章节数），便于检查与复用。
+- **`pdf2epub inspect` 子命令**：查看 `*.chapters.json` 或 `*.epub` 的结构摘要
+  （章节数、标题层级、空章节、文本量、目录标题；`--json` 机器可读，`--limit` 控制显示条数）。
+- **`--from-chapters-json` 支持块列表归档**：直接由归档重建 EPUB（保留标题层级、
+  图片、表格，不重跑 OCR/引擎），配合 inspect 形成「首转 → 检查 → 秒级重建」闭环。
+- **Web UI 任务体验**：
+  - 运行中可「取消转换」（`POST /api/cancel/<task_id>`，进度回调中断）；
+  - 首页「最近任务」列表（内存中）：状态 + 完成后下载 EPUB / 查看质量报告链接。
+
+### Changed
+
+- `generate_epub` 同时兼容「已重建块列表」与旧「title+text 原始文本」两种 chapters 格式。
+
+### Fixed
+
+- 修复 `--from-chapters-json` 无法消费自动归档的问题：此前归档保存的是块列表，
+  而重建路径按 `{title,text}` 文本格式处理，导致重建失败。
+
 ## [1.4.0] - 2026-12-04
 
 ### Added

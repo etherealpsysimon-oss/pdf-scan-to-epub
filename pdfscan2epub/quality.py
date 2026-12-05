@@ -71,6 +71,7 @@ def inspect_epub(epub_path: str) -> dict:
         "missing_images": [],
         "duplicate_ids": [],
         "spine_items": 0,
+        "toc_titles": [],
     }
     if not os.path.exists(epub_path):
         result["errors"].append("EPUB 文件不存在")
@@ -216,6 +217,9 @@ def inspect_epub(epub_path: str) -> dict:
                     nav_root = _read_xml(zf, nav_path)
                     anchors = list(nav_root.iter("{http://www.w3.org/1999/xhtml}a"))
                     result["toc_entries"] = len(anchors)
+                    result["toc_titles"] = [
+                        _text_of(a) for a in anchors if _text_of(a)
+                    ][:500]
                     for a in anchors:
                         href = a.get("href", "")
                         if not href:

@@ -48,6 +48,10 @@ pdf2epub book.pdf -o book.epub
 export OXR_API_BASE="https://<your-oxr-service>/api/v1"   # Windows: $env:OXR_API_BASE="..."
 export OXR_API_KEY="dummy"
 pdf2epub scan.pdf -o scan.epub        # OXR is preferred automatically, falls back to MinerU
+
+# 4) Inspect the auto-saved chapter archive and rebuild in seconds (no re-OCR)
+pdf2epub inspect "<cache>/ocr/scan.pdf.chapters.json"
+pdf2epub --from-chapters-json "<cache>/ocr/scan.pdf.chapters.json" -o scan-rebuilt.epub
 ```
 
 Local MinerU (optional offline fallback):
